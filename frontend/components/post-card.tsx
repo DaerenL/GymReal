@@ -1,0 +1,75 @@
+"use client"
+
+import { Heart, MessageCircle } from "lucide-react"
+
+interface Post {
+  id: string
+  avatar: string
+  username: string
+  time: string
+  image: string
+  caption: string
+  reactions: number
+  comments: number
+  userReacted: boolean
+}
+
+interface PostCardProps {
+  post: Post
+  onReact: () => void
+  onComment?: () => void
+}
+
+export default function PostCard({ post, onReact, onComment }: PostCardProps) {
+  return (
+    <div className="bg-card rounded-2xl overflow-hidden">
+      {/* Header */}
+      <div className="flex items-center gap-3 px-4 py-3">
+        <img
+          src={post.avatar || "/placeholder.svg"}
+          alt={post.username}
+          className="w-10 h-10 rounded-full bg-secondary"
+        />
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-bold text-foreground truncate">{post.username}</p>
+          <p className="text-xs text-muted-foreground">{post.time}</p>
+        </div>
+      </div>
+
+      {/* Image - Full bleed */}
+      <div className="w-full aspect-square bg-secondary overflow-hidden">
+        <img src={post.image || "/placeholder.svg"} alt={post.caption} className="w-full h-full object-cover" />
+      </div>
+
+      {/* Caption */}
+      <div className="px-4 py-3">
+        <p className="text-sm text-foreground leading-relaxed text-balance">{post.caption}</p>
+      </div>
+
+      {/* Actions */}
+      <div className="flex items-center gap-3 px-4 pb-3">
+        {/* React Button */}
+        <button
+          onClick={onReact}
+          className={`flex items-center gap-2 min-h-[44px] min-w-[44px] px-3 rounded-xl transition-all duration-200 ${
+            post.userReacted ? "bg-accent/20 text-accent" : "bg-secondary text-muted-foreground hover:text-foreground"
+          }`}
+          aria-label={post.userReacted ? "Unlike" : "Like"}
+        >
+          <Heart size={20} fill={post.userReacted ? "currentColor" : "none"} />
+          <span className="text-sm font-semibold">{post.reactions}</span>
+        </button>
+
+        {/* Comment Button - Added onClick handler */}
+        <button
+          onClick={onComment}
+          className="flex items-center gap-2 min-h-[44px] min-w-[44px] px-3 bg-secondary text-muted-foreground rounded-xl hover:text-foreground transition-all duration-200"
+          aria-label="Comment"
+        >
+          <MessageCircle size={20} />
+          <span className="text-sm font-semibold">{post.comments}</span>
+        </button>
+      </div>
+    </div>
+  )
+}
