@@ -56,22 +56,23 @@
 
 ## Data Model
 
-Use the schema from `requirements.md`. Key relationships:
+Use the schema from `requirements.md` and `database_schema.sql`. Key relationships:
 
 ### Relationships
 
-- `auth.users` (uuid) → `profiles.user_id` (uuid) — **1:1**
-- `profiles.user_id` → `posts.user_id` — **1:N**
-- `posts.id` → `post_media.post_id` — **1:N** (MVP uses 1)
-- `profiles.user_id` → `reactions.user_id`, `comments.user_id` — **1:N**
-- `posts.id` → `reactions.post_id`, `comments.post_id` — **1:N**
-- `profiles.user_id` → `follows` (follower_id | following_id) — **N:N edges**
-- `profiles.user_id` → `streaks.user_id` — **1:1**
+- `auth.users` (uuid) → `profiles.userId` (uuid) — **1:1**
+- `profiles.userId` → `posts.userId` — **1:N**
+- `posts.postId` → `post_media.postId` — **1:N** (MVP uses 1)
+- `profiles.userId` → `likes.userId`, `comments.userId` — **1:N**
+- `posts.postId` → `likes.postId`, `comments.postId` — **1:N**
+- `profiles.userId` → `follows` (followerId | followingId) — **N:N edges**
+- `profiles.userId` → `streaks.userId` — **1:1**
 
 ### Constraints
 
-- **Daily uniqueness**: `(posts.user_id, posts.post_date)`
+- **Daily uniqueness**: `(posts.userId, posts.postDate)` — enforced by UNIQUE constraint
 - **Unlocked feed logic**: Viewer must have a post for `today()` to see friends' `today()` posts
+- **One like per user per post**: `UNIQUE (postId, userId)` on `likes` table
 
 ---
 
@@ -81,26 +82,26 @@ Use the schema from `requirements.md`. Key relationships:
 
 **User opens app → Feed:**
 
-1. Check `hasPostedToday` (exists post where `post_date = utc_today` for `auth.uid()`)
+1. Check `hasPostedToday` (exists post where `postDate = utc_today` for `auth.uid()`)
 2. If **false** → show Locked Feed (blurred, CTA to Capture)
 3. If **true** → fetch friends' posts for today
 
 **User Capture:**
 
-1. Take photo → upload → create `posts` (with `post_date=utc_today`) → create `post_media`
+1. Take photo → upload → create `posts` (with `postDate=utc_today`) → create `post_media`
 2. Update streaks (trigger/job later; for MVP can recompute client-side after insert)
 3. Redirect to Feed (now unlocked)
 
 ### 3.2 Feed (Unlocked)
 
-1. Build friends list from `follows` (where `follower_id = me`)
-2. Query posts for those friends with `post_date = utc_today`
+1. Build friends list from `follows` (where `followerId = me`)
+2. Query posts for those friends with `postDate = utc_today`
 3. Join first `post_media` for image URL
-4. Render cards with react/comment actions
+4. Render cards with like/comment actions
 
-### 3.3 React / Comment
+### 3.3 Like / Comment
 
-- **React**: Insert or toggle row in `reactions` (unique `(post_id, user_id, emoji)`)
+- **Like**: Insert or delete row in `likes` (unique `(postId, userId)`)
 - **Comment**: Insert into `comments`. Optionally subscribe via Realtime for new comments
 
 ### 3.4 Profile
@@ -118,23 +119,23 @@ Use the schema from `requirements.md`. Key relationships:
 
 (Described, not SQL)
 
-- `hasPostedToday(userId)` → boolean: `exists(posts where user_id=userId and post_date=utc_today)`
-- `friends(userId)` → `following_id[]` from `follows`
-- `todaysPostsForFriends(userId)` → posts for `friends(userId)` with `post_date=utc_today`, include `post_media[0]`
+- `hasPostedToday(userId)` → boolean: `exists(posts where userId=userId and postDate=utc_today)`
+- `friends(userId)` → `followingId[]` from `follows`
+- `todaysPostsForFriends(userId)` → posts for `friends(userId)` with `postDate=utc_today`, include `post_media[0]`
 - `myRecentPosts(userId, limit=21)` → last 21 posts for grid
-- `postReactions(postId)` → grouped by emoji
-- `postComments(postId)` → ordered by `created_at`
+- `postLikes(postId)` → count of likes for post, check if current user liked
+- `postComments(postId)` → ordered by `createdAt`
 
 ### Mutation Patterns
 
 - **Create Post**: upload image → insert `posts` → insert `post_media`
-- **React**: upsert (insert or delete if toggling off)
+- **Like**: upsert (insert or delete if toggling off)
 - **Comment**: insert row
 
 ### Pagination
 
 - Feed is day-scoped
-- Comments paginate by `created_at`
+- Comments paginate by `createdAt`
 
 ---
 
@@ -156,7 +157,7 @@ Use the schema from `requirements.md`. Key relationships:
 
 - **NavBarBottom** — Bottom navigation bar
 - **PostCard** — avatar, username, time-ago, image, caption, actions
-- **ReactionBar** — 💪 🔥 ❤️
+- **LikeButton** — Heart icon with like count (toggle on/off)
 - **CommentList, CommentComposer** — Comments UI
 - **ProfileHeader** — avatar, names, streak badge
 - **PostGrid** — Grid of post thumbnails
@@ -196,7 +197,7 @@ Use the schema from `requirements.md`. Key relationships:
 
 ## Time & Date
 
-- **Persist**: `utc_today = (now UTC)::date` for `posts.post_date`
+- **Persist**: `utc_today = (now UTC)::date` for `posts.postDate`
 - **Display**: Localize date/time in UI only (e.g., "2h ago")
 - **Day boundary**: MVP uses UTC for day uniqueness; future: store `profiles.timezone` to compute local day
 
@@ -224,7 +225,7 @@ Use the schema from `requirements.md`. Key relationships:
 
 - **Bucket**: `post-images` (public or signed)
 - **Flow**: Client uploads file → receives `public_url` or generates signed URL as needed
-- **Storage**: Store `storage_path` + `public_url` in `post_media`
+- **Storage**: Store `storagePath` + `publicUrl` in `post_media`
 - **Image sizes**: Keep original; consider client-side compression before upload
 
 ---
@@ -279,7 +280,7 @@ VITE_SUPABASE_ANON_KEY
 
 ### Manual QA
 
-- New user → can't see feed → capture → feed unlocks → react/comment
+- New user → can't see feed → capture → feed unlocks → like/comment
 - Create two users to validate follow/unlock rules
 
 ### Fixtures
@@ -293,7 +294,7 @@ VITE_SUPABASE_ANON_KEY
 - **Realtime**: Subscribe to posts/comments for live refresh
 - **Notifications**: Notifications table + client inbox UI
 - **Private accounts**: Request/approve in follows
-- **Local day semantics**: Compute `post_date` using user timezone
+- **Local day semantics**: Compute `postDate` using user timezone
 - **Moderation**: Reports, blocks, admin tooling
 
 ---
@@ -301,5 +302,5 @@ VITE_SUPABASE_ANON_KEY
 ## Glossary
 
 - **Locked Feed**: State shown when the viewer hasn't posted today
-- **Unlocked Feed**: List of friends' posts with `post_date = utc_today`
+- **Unlocked Feed**: List of friends' posts with `postDate = utc_today`
 - **Streak**: Consecutive days with a `posts` row for the user

@@ -1,7 +1,7 @@
-# Sprint 3 — Social Interactions (Follows, Reactions, Comments)
+# Sprint 3 — Social Interactions (Follows, Likes, Comments)
 
 **Duration:** Week 3  
-**Goal:** Let users follow friends, react, and comment on posts
+**Goal:** Let users follow friends, like posts, and comment on posts
 
 ## Overview
 
@@ -15,10 +15,11 @@ Add the minimum social layer to make the unlocked feed engaging.
 - [ ] Follow/Unfollow button on ProfileHeader when viewing others
 - [ ] Ensure feed uses follows edges to pull friends' today posts
 
-### 2) Reactions (Priority: Critical)
+### 2) Likes (Priority: Critical)
 
-- [ ] ReactionBar in PostCard with 💪 🔥 ❤️ (toggle per user/post)
-- [ ] Clicking same emoji again removes reaction (unique constraint behavior)
+- [ ] LikeButton in PostCard with heart icon (toggle per user/post)
+- [ ] Clicking like again removes like (unique constraint behavior)
+- [ ] Show like count on post
 - [ ] Optimistic updates for counts
 
 ### 3) Comments (Priority: Critical)
@@ -29,17 +30,17 @@ Add the minimum social layer to make the unlocked feed engaging.
 
 ### 4) Tests (Priority: Medium)
 
-- [ ] Unit: reaction toggle logic; comment composer clear behavior
-- [ ] Integration: follow → see friend's post; react/comment flows
-- [ ] E2E: two users scenario (A follows B → B posts → A posts → A sees B → A reacts/comments)
+- [ ] Unit: like toggle logic; comment composer clear behavior
+- [ ] Integration: follow → see friend's post; like/comment flows
+- [ ] E2E: two users scenario (A follows B → B posts → A posts → A sees B → A likes/comments)
 
 ## Acceptance Criteria
 
 - [ ] Can follow/unfollow; feed respects follow edges
-- [ ] Reactions toggle and persist; comments appear and persist
+- [ ] Likes toggle and persist; comments appear and persist
 - [ ] Interactions survive reload
 
 ## Success Metrics
 
-- [ ] Reaction toggles feel instant (< 300ms perceived)
+- [ ] Like toggles feel instant (< 300ms perceived)
 - [ ] Comments show < 500ms perceived with optimistic UI

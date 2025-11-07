@@ -5,7 +5,7 @@
 A mobile-first social fitness app inspired by BeReal.
 
 - Users post one workout photo per day to unlock friends' posts
-- View the daily feed, react, comment, and track consistency through streaks
+- View the daily feed, like, comment, and track consistency through streaks
 - Built with React + Supabase (PostgreSQL)
 
 ---
@@ -24,51 +24,63 @@ A mobile-first social fitness app inspired by BeReal.
 | Feature | Description |
 |---------|-------------|
 | **User Auth** | Supabase Auth (email/password). Cursor does not implement custom auth logic. |
-| **Profiles** | Each user has a `username`, `display_name`, `bio`, `avatar_url`, `is_private`. Editable in-app. |
+| **Profiles** | Each user has a `username`, `displayName`, `bio`, `avatarUrl`, `isPrivate`. Editable in-app. |
 | **Daily Post** | User can create one post per day with a photo and optional caption. |
 | **Feed (Locked/Unlocked)** | Feed is locked until the user posts; after posting, today's friend posts are visible. |
 | **Follow System** | Follow/unfollow other users. Private accounts require approval. |
-| **Reactions** | Users can react (💪 🔥 ❤️) once per post; toggle on/off. |
+| **Likes** | Users can like/unlike a post once; toggle on/off. |
 | **Comments** | Users can comment on a post. Post owners can delete comments. |
 | **Streaks** | Tracks consecutive posting days; shown on profile. |
 | **Profile Page** | Shows user info, streaks, and grid of past posts. |
-| **Basic Notifications** | New comment, reaction, or follow (for later expansion). |
+| **Basic Notifications** | New comment, like, or follow (for later expansion). |
 
 ---
 
 ## 4. Database Schema (Supabase / PostgreSQL)
 
-Cursor should assume these tables exist:
+See `database_schema.sql` for the complete SQL schema. Cursor should assume these tables exist:
 
 ### profiles
 
-- `user_id` (uuid) → from Supabase Auth
-- `username`, `display_name`, `bio`, `avatar_url`, `is_private`
-- `created_at`, `updated_at`
+- `userId` (uuid) → from Supabase Auth (PRIMARY KEY)
+- `username` (varchar, UNIQUE), `displayName`, `bio`, `avatarUrl`, `isPrivate`
+- `createdAt`, `updatedAt`
 
 ### follows
 
-- `follower_id`, `following_id`, `created_at`
+- `followerId` (uuid), `followingId` (uuid), `createdAt`
+- Composite PRIMARY KEY (followerId, followingId)
 
 ### posts
 
-- `id`, `user_id`, `post_date`, `caption`, `locked`, `created_at`, `updated_at`
+- `postId` (serial, PRIMARY KEY)
+- `userId` (uuid), `postDate` (date), `caption`
+- `createdAt`, `updatedAt`
+- UNIQUE constraint on (userId, postDate) — one post per user per day
 
 ### post_media
 
-- `id`, `post_id`, `storage_path`, `public_url`, `width`, `height`, `created_at`
+- `postMediaId` (serial, PRIMARY KEY)
+- `postId` (int), `storagePath`, `publicUrl`, `width`, `height`
+- `createdAt`
 
-### reactions
+### likes
 
-- `id`, `post_id`, `user_id`, `emoji`, `created_at`
+- `likeId` (serial, PRIMARY KEY)
+- `postId` (int), `userId` (uuid), `createdAt`
+- UNIQUE constraint on (postId, userId) — one like per user per post
 
 ### comments
 
-- `id`, `post_id`, `user_id`, `body`, `created_at`
+- `commentId` (serial, PRIMARY KEY)
+- `postId` (int), `userId` (uuid), `content`
+- `createdAt`
 
 ### streaks
 
-- `user_id`, `current_streak`, `longest_streak`, `last_post_date`, `updated_at`
+- `userId` (uuid, PRIMARY KEY)
+- `currentStreak` (int), `longestStreak` (int), `lastPostDate` (date)
+- `updatedAt`
 
 ---
 
@@ -82,7 +94,7 @@ Cursor should assume these tables exist:
 
 ### Post Card Structure
 
-Each post card = image + username + caption + reactions/comments bar
+Each post card = image + username + caption + likes/comments bar
 
 ### Data Access
 
@@ -157,6 +169,6 @@ These are not implemented yet but can be referenced:
 
 - [ ] User can register/login, post photo, unlock feed
 - [ ] Friends' posts appear after posting
-- [ ] Reactions and comments persist in database
+- [ ] Likes and comments persist in database
 - [ ] Streak updates automatically
 - [ ] Feed and profile render cleanly on mobile layout

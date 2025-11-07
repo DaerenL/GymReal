@@ -26,7 +26,7 @@ Set up the project so we can ship features quickly: consistent mobile layout (39
 
 (Ensure tables/columns exist in Supabase as designed; no SQL here.)
 
-- [ ] Tables present: profiles, follows, posts, post_media, reactions, comments, streaks
+- [ ] Tables present: profiles, follows, posts, post_media, likes, comments, streaks
 - [ ] Minimal seed: a few profiles, test rows for posts + post_media
 
 ### 4) Developer Experience (Priority: Medium)
