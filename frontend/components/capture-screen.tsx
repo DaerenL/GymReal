@@ -156,6 +156,52 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
     setFacingMode(prev => prev === "user" ? "environment" : "user")
   }
 
+  const updateUserStreak = async (userId: string) => {
+    try {
+      const now = new Date()
+      const nowIso = now.toISOString()
+
+      const { data: streakData, error: streakError } = await supabase
+        .from('streaks')
+        .select('currentStreak, longestStreak, lastPostDate')
+        .eq('userId', userId)
+        .maybeSingle()
+
+      let newCurrentStreak = 1
+      if (streakData?.lastPostDate) {
+        const lastPostDate = new Date(streakData.lastPostDate)
+        const diffHours = Math.abs(now.getTime() - lastPostDate.getTime()) / 36e5
+        if (diffHours <= 48) {
+          newCurrentStreak = (streakData.currentStreak ?? 0) + 1
+        } else {
+          newCurrentStreak = 1
+        }
+      }
+
+      const previousLongest = streakData?.longestStreak ?? 0
+      const newLongestStreak = Math.max(previousLongest, newCurrentStreak)
+
+      const { error: upsertError } = await supabase
+        .from('streaks')
+        .upsert(
+          {
+            userId,
+            currentStreak: newCurrentStreak,
+            longestStreak: newLongestStreak,
+            lastPostDate: nowIso,
+            updatedAt: nowIso,
+          },
+          { onConflict: 'userId' },
+        )
+
+      if (upsertError) {
+        console.error('Error updating streak:', upsertError)
+      }
+    } catch (error) {
+      console.error('Error handling streak update:', error)
+    }
+  }
+
   const handlePost = async () => {
     if (!photoTaken || !capturedPhoto) {
       setError("Please take a photo first")
@@ -306,6 +352,9 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
         setIsPosting(false)
         return
       }
+
+      // Update streak after successful post
+      await updateUserStreak(authUser.id)
 
       // Success!
       onPostSuccess()

@@ -27,6 +27,25 @@ interface PostDetail {
 }
 
 export default function UserProfileScreen({ userId, onBack }: UserProfileScreenProps) {
+  const STREAK_RESET_HOURS = 48
+
+  const normalizeStreakValue = async (streakData: any, targetUserId: string): Promise<number> => {
+    if (!streakData) return 0
+    let value = streakData.currentStreak ?? streakData.currentstreak ?? 0
+    const lastPostRaw = streakData.lastPostDate || streakData.lastpostdate
+    if (lastPostRaw) {
+      const hoursSinceLast = Math.abs(Date.now() - new Date(lastPostRaw).getTime()) / 36e5
+      if (hoursSinceLast > STREAK_RESET_HOURS && value !== 0) {
+        value = 0
+        await supabase
+          .from('streaks')
+          .update({ currentStreak: 0 })
+          .eq('userId', targetUserId)
+      }
+    }
+    return value
+  }
+
   const [user, setUser] = useState<{
     avatar: string
     displayName: string
@@ -134,6 +153,7 @@ export default function UserProfileScreen({ userId, onBack }: UserProfileScreenP
         }
 
         const postsThisWeek = posts?.length || 0
+        const currentStreakValue = await normalizeStreakValue(streak, userId)
 
         // Transform posts data
         const postsWithMedia: UserPost[] = (allPosts || []).map((post: any) => {
@@ -160,7 +180,7 @@ export default function UserProfileScreen({ userId, onBack }: UserProfileScreenP
             displayName: profile.displayName || profile.displayname || profile.username || "User",
             username: `@${profile.username}`,
             bio: profile.bio || null,
-            streak: streak?.currentStreak || streak?.currentstreak || 0,
+            streak: currentStreakValue,
             postsThisWeek: postsThisWeek,
             followers: followersCount,
             following: followingCount,

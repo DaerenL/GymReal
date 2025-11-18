@@ -32,6 +32,25 @@ interface PostDetail {
 }
 
 export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onViewFollowers, onViewFollowing }: ProfileScreenProps) {
+  const STREAK_RESET_HOURS = 48
+
+  const normalizeStreakValue = async (streakData: any, userId: string): Promise<number> => {
+    if (!streakData) return 0
+    let value = streakData.currentStreak ?? streakData.currentstreak ?? 0
+    const lastPostRaw = streakData.lastPostDate || streakData.lastpostdate
+    if (lastPostRaw) {
+      const hoursSinceLast = Math.abs(Date.now() - new Date(lastPostRaw).getTime()) / 36e5
+      if (hoursSinceLast > STREAK_RESET_HOURS && value !== 0) {
+        value = 0
+        await supabase
+          .from('streaks')
+          .update({ currentStreak: 0 })
+          .eq('userId', userId)
+      }
+    }
+    return value
+  }
+
   const [user, setUser] = useState<{
     avatar: string
     displayName: string
@@ -165,8 +184,13 @@ export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onV
             postsThisWeek,
           })
         }
+        const currentStreakValue = await normalizeStreakValue(streak, authUser.id)
+
         if (streak) {
-          cache.setStreak(authUser.id, streak)
+          cache.setStreak(authUser.id, {
+            ...streak,
+            currentStreak: currentStreakValue,
+          })
         }
 
         // Transform posts data to match the component's expected format
@@ -197,7 +221,7 @@ export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onV
             displayName: profile.displayName || profile.displayname || profile.username || "User",
             username: `@${profile.username}`,
             bio: profile.bio || null,
-            streak: streak?.currentStreak || streak?.currentstreak || 0,
+            streak: currentStreakValue,
             postsThisWeek,
             followers: followersCount,
             following: followingCount,
