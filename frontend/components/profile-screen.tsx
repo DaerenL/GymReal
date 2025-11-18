@@ -332,7 +332,7 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
                   <div
                     key={post.id}
                     onClick={() => handlePostClick(post)}
-                    className="aspect-square overflow-hidden bg-muted hover:opacity-80 transition-opacity cursor-pointer"
+                    className="aspect-[3/4] overflow-hidden bg-muted hover:opacity-80 transition-opacity cursor-pointer"
                   >
                     <img src={post.image || "/placeholder.svg"} alt="Post thumbnail" className="w-full h-full object-cover" />
                   </div>
