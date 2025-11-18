@@ -36,7 +36,8 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
     bio?: string | null
     streak: number
     postsThisWeek: number
-    friends: number
+    followers: number
+    following: number
   } | null>(null)
   const [userPosts, setUserPosts] = useState<UserPost[]>([])
   const [loading, setLoading] = useState(true)
@@ -69,7 +70,8 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
             bio: cachedProfile.bio || null,
             streak: cachedStreak?.currentStreak || cachedStreak?.currentstreak || 0,
             postsThisWeek: cachedProfile.postsThisWeek || 0,
-            friends: 0,
+            followers: cachedProfile.followersCount || cachedProfile.followers || 0,
+            following: cachedProfile.followingCount || cachedProfile.following || 0,
           })
           setLoading(false) // Show cached data immediately
         }
@@ -79,7 +81,7 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
         }
 
         // Fetch all data in parallel for fresh data
-        const [profileResult, streakResult, postsWeekResult, allPostsResult] = await Promise.all([
+        const [profileResult, streakResult, postsWeekResult, allPostsResult, followersResult, followingResult] = await Promise.all([
           supabase
             .from('profiles')
             .select('*')
@@ -111,13 +113,23 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
               )
             `)
             .eq('userId', authUser.id)
-            .order('postDate', { ascending: false })
+            .order('postDate', { ascending: false }),
+          supabase
+            .from('follows')
+            .select('followingId', { count: 'exact', head: true })
+            .eq('followingId', authUser.id),
+          supabase
+            .from('follows')
+            .select('followerId', { count: 'exact', head: true })
+            .eq('followerId', authUser.id),
         ])
 
         const { data: profile, error: profileError } = profileResult
         const { data: streak, error: streakError } = streakResult
         const { data: posts, error: postsError } = postsWeekResult
         const { data: allPosts, error: allPostsError } = allPostsResult
+        const followersCount = followersResult.count ?? 0
+        const followingCount = followingResult.count ?? 0
 
         if (profileError) {
           console.error('Error fetching profile:', profileError)
@@ -139,15 +151,20 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
           console.error('Error fetching all posts:', allPostsError)
         }
 
+        const postsThisWeek = posts?.length || 0
+
         // Cache the fetched data
         if (profile) {
-          cache.setProfile(authUser.id, profile)
+          cache.setProfile(authUser.id, {
+            ...profile,
+            followersCount,
+            followingCount,
+            postsThisWeek,
+          })
         }
         if (streak) {
           cache.setStreak(authUser.id, streak)
         }
-
-        const postsThisWeek = posts?.length || 0
 
         // Transform posts data to match the component's expected format
         const postsWithMedia: UserPost[] = (allPosts || []).map((post: any) => {
@@ -178,8 +195,9 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
             username: `@${profile.username}`,
             bio: profile.bio || null,
             streak: streak?.currentStreak || streak?.currentstreak || 0,
-            postsThisWeek: postsThisWeek,
-            friends: 0, // TODO: Calculate from follows
+            postsThisWeek,
+            followers: followersCount,
+            following: followingCount,
           })
         }
       } catch (error) {
@@ -291,19 +309,18 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
                 </div>
               </div>
               {/* Stats Section */}
-              <div className="flex items-center justify-between">
-                <div className="text-center flex-1">
-                  <p className="text-xl font-bold text-foreground">{user.postsThisWeek}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">Posts</p>
-                </div>
-                <div className="text-center flex-1">
-                  <p className="text-xl font-bold text-foreground">{user.streak}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">Streak</p>
-                </div>
-                <div className="text-center flex-1">
-                  <p className="text-xl font-bold text-foreground">{user.friends}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">Friends</p>
-                </div>
+              <div className="grid grid-cols-4 gap-2 mt-4">
+                {[
+                  { label: "Posts", value: user.postsThisWeek },
+                  { label: "Streak", value: user.streak },
+                  { label: "Followers", value: user.followers },
+                  { label: "Following", value: user.following },
+                ].map((stat) => (
+                  <div key={stat.label} className="text-center rounded-2xl border border-border/60 py-2 px-1">
+                    <p className="text-lg font-bold text-foreground">{stat.value}</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">{stat.label}</p>
+                  </div>
+                ))}
               </div>
             </div>
           </header>
