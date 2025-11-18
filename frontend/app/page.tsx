@@ -8,11 +8,14 @@ import CaptureScreen from "@/components/capture-screen"
 import CommentsScreen from "@/components/comments-screen"
 import ProfileScreen from "@/components/profile-screen"
 import EditProfileScreen from "@/components/edit-profile-screen"
+import FollowersListScreen from "@/components/followers-list-screen"
+import FollowingListScreen from "@/components/following-list-screen"
+import UserProfileScreen from "@/components/user-profile-screen"
 import PostConfirmationScreen from "@/components/post-confirmation-screen"
 import { supabase } from "@/lib/supabase"
 import { cache } from "@/lib/cache"
 
-type Screen = "login" | "register" | "feed" | "capture" | "comments" | "profile" | "editProfile" | "confirmation"
+type Screen = "login" | "register" | "feed" | "capture" | "comments" | "profile" | "editProfile" | "followers" | "following" | "userProfile" | "confirmation"
 
 interface Post {
   id: string
@@ -26,6 +29,8 @@ export default function Page() {
   const [currentScreen, setCurrentScreen] = useState<Screen>("login")
   const [hasPostedToday, setHasPostedToday] = useState(false)
   const [selectedPost, setSelectedPost] = useState<Post | null>(null)
+  const [viewingUserId, setViewingUserId] = useState<string | null>(null)
+  const [previousScreen, setPreviousScreen] = useState<Screen>("profile")
   const [isCheckingSession, setIsCheckingSession] = useState(true)
 
   // Check for existing session on mount
@@ -206,6 +211,8 @@ export default function Page() {
         onNavigate={handleNavigation} 
         onLogOut={handleLogOut}
         onEditProfile={() => setCurrentScreen("editProfile")}
+        onViewFollowers={() => setCurrentScreen("followers")}
+        onViewFollowing={() => setCurrentScreen("following")}
       />
     )
   }
@@ -217,6 +224,44 @@ export default function Page() {
         onProfileUpdated={() => {
           // Refresh profile data by navigating away and back
           setCurrentScreen("profile")
+        }}
+      />
+    )
+  }
+
+  if (currentScreen === "followers") {
+    return (
+      <FollowersListScreen
+        onBack={() => setCurrentScreen("profile")}
+        onViewProfile={(userId) => {
+          setPreviousScreen("followers")
+          setViewingUserId(userId)
+          setCurrentScreen("userProfile")
+        }}
+      />
+    )
+  }
+
+  if (currentScreen === "following") {
+    return (
+      <FollowingListScreen
+        onBack={() => setCurrentScreen("profile")}
+        onViewProfile={(userId) => {
+          setPreviousScreen("following")
+          setViewingUserId(userId)
+          setCurrentScreen("userProfile")
+        }}
+      />
+    )
+  }
+
+  if (currentScreen === "userProfile" && viewingUserId) {
+    return (
+      <UserProfileScreen
+        userId={viewingUserId}
+        onBack={() => {
+          setCurrentScreen(previousScreen)
+          setViewingUserId(null)
         }}
       />
     )
