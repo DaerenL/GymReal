@@ -168,7 +168,12 @@ export default function FeedTopBar({ onRefresh, isRefreshing }: FeedTopBarProps)
   return (
     <div className="sticky top-0 z-40 bg-background border-b border-border max-w-[390px] mx-auto w-full">
       <div className="flex items-center justify-between px-4 py-4 pt-safe">
-        <h1 className="text-2xl font-bold text-foreground">Today's Feed</h1>
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 bg-accent rounded-[6px] flex items-center justify-center shadow-lg">
+            <div className="text-lg font-bold text-black">●</div>
+          </div>
+          <h1 className="text-2xl font-bold text-foreground">Today's Feed</h1>
+        </div>
 
         <button
           onClick={onRefresh}

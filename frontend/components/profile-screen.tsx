@@ -670,7 +670,7 @@ export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onV
               <div className="flex items-center gap-3 mt-3 pl-2">
                 <button
                   onClick={handleLikeToggle}
-                  className="rounded-full bg-secondary flex items-center justify-center gap-2 px-4 py-2.5 hover:opacity-80 transition-opacity"
+                  className="rounded-full bg-secondary flex items-center justify-center gap-2 px-4 py-2.5 min-w-[80px] hover:opacity-80 transition-opacity"
                   aria-label={selectedPost.userLiked ? "Unlike" : "Like"}
                 >
                   <Heart 
@@ -679,7 +679,7 @@ export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onV
                   />
                   <span className="text-base font-semibold text-foreground">{selectedPost.likes}</span>
                 </button>
-                <div className="rounded-full bg-secondary flex items-center justify-center gap-2 px-4 py-2.5">
+                <div className="rounded-full bg-secondary flex items-center justify-center gap-2 px-4 py-2.5 min-w-[80px]">
                   <MessageCircle size={20} className="text-foreground" />
                   <span className="text-base font-semibold text-foreground">{selectedPost.comments}</span>
                 </div>
