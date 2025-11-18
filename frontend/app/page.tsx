@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback } from "react"
 import LoginForm from "@/components/login-form"
 import RegisterForm from "@/components/register-form"
+import ForgotPasswordScreen from "@/components/forgot-password-screen"
+import ResetPasswordScreen from "@/components/reset-password-screen"
 import FeedScreen from "@/components/feed-screen"
 import CaptureScreen from "@/components/capture-screen"
 import CommentsScreen from "@/components/comments-screen"
@@ -15,7 +17,7 @@ import PostConfirmationScreen from "@/components/post-confirmation-screen"
 import { supabase } from "@/lib/supabase"
 import { cache } from "@/lib/cache"
 
-type Screen = "login" | "register" | "feed" | "capture" | "comments" | "profile" | "editProfile" | "followers" | "following" | "userProfile" | "confirmation"
+type Screen = "login" | "register" | "forgotPassword" | "resetPassword" | "feed" | "capture" | "comments" | "profile" | "editProfile" | "followers" | "following" | "userProfile" | "confirmation"
 
 interface Post {
   id: string
@@ -71,6 +73,17 @@ export default function Page() {
   useEffect(() => {
     async function checkSession() {
       try {
+        // Check if this is a password reset link
+        const hashParams = new URLSearchParams(window.location.hash.substring(1))
+        const type = hashParams.get('type')
+        
+        if (type === 'recovery') {
+          // This is a password reset link, navigate to reset password screen
+          setCurrentScreen("resetPassword")
+          setIsCheckingSession(false)
+          return
+        }
+
         const { data: { session }, error } = await supabase.auth.getSession()
         
         if (error) {
@@ -223,11 +236,39 @@ export default function Page() {
   }
 
   if (currentScreen === "login") {
-    return <LoginForm onLoginSuccess={handleLoginSuccess} onNavigateToRegister={() => setCurrentScreen("register")} />
+    return (
+      <LoginForm 
+        onLoginSuccess={handleLoginSuccess} 
+        onNavigateToRegister={() => setCurrentScreen("register")}
+        onNavigateToForgotPassword={() => setCurrentScreen("forgotPassword")}
+      />
+    )
   }
 
   if (currentScreen === "register") {
     return <RegisterForm onRegisterSuccess={handleLoginSuccess} onBackToLogin={() => setCurrentScreen("login")} />
+  }
+
+  if (currentScreen === "forgotPassword") {
+    return (
+      <ForgotPasswordScreen
+        onBack={() => setCurrentScreen("login")}
+        onEmailSent={() => {
+          // Email sent successfully, stay on the success screen
+        }}
+      />
+    )
+  }
+
+  if (currentScreen === "resetPassword") {
+    return (
+      <ResetPasswordScreen
+        onBack={() => setCurrentScreen("login")}
+        onSuccess={() => {
+          // Password reset successful
+        }}
+      />
+    )
   }
 
   if (currentScreen === "capture") {

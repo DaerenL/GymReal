@@ -200,34 +200,45 @@ export default function FeedScreen({
 
       {/* Feed content */}
       <main className="flex-1 overflow-y-auto px-4 pt-4 pb-8 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-        <div className="space-y-4">
-          {feedError && (
-            <div className="text-center text-sm text-destructive bg-destructive/10 border border-destructive/30 rounded-2xl py-3 px-4">
-              {feedError}
-            </div>
-          )}
-          {isLoadingFeed && posts.length === 0 ? (
-            <div className="space-y-4">
-              {[1, 2].map((skeleton) => (
-                <div key={skeleton} className="bg-card rounded-2xl h-72 animate-pulse" />
-              ))}
-            </div>
-          ) : posts.length === 0 ? (
-            <div className="text-center text-muted-foreground py-10 text-sm">
+        {feedError && (
+          <div className="text-center text-sm text-destructive bg-destructive/10 border border-destructive/30 rounded-2xl py-3 px-4 mb-4">
+            {feedError}
+          </div>
+        )}
+        {isLoadingFeed && posts.length === 0 ? (
+          <div className="space-y-4">
+            {[1, 2].map((skeleton) => (
+              <div key={skeleton} className="bg-card rounded-2xl h-72 animate-pulse" />
+            ))}
+          </div>
+        ) : posts.length === 0 ? (
+          <div className="flex items-center justify-center h-full min-h-[60vh]">
+            <div className="text-center text-muted-foreground text-sm px-8">
               None of the people you follow have posted today yet. Check back soon!
             </div>
-          ) : (
-            posts.map((post) => (
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {posts.map((post) => (
               <PostCard
                 key={post.id}
                 post={post}
                 onReact={() => toggleReaction(post.id)}
                 onComment={() => onNavigateToComments?.(post)}
               />
-            ))
-          )}
-        </div>
+            ))}
+          </div>
+        )}
       </main>
+
+      {/* Loading bar - positioned directly on top of bottom nav */}
+      {isLoadingFeed && (
+        <div className="fixed bottom-20 left-0 right-0 max-w-[390px] mx-auto z-50">
+          <div className="relative h-1.5 w-full overflow-hidden bg-secondary">
+            <div className="absolute h-full w-1/3 animate-loading bg-accent rounded-full" />
+          </div>
+        </div>
+      )}
 
       <BottomNav activeTab="feed" onNavigate={onNavigate} />
     </div>

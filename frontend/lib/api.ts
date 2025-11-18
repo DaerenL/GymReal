@@ -73,6 +73,13 @@ class ApiClient {
     })
   }
 
+  async checkEmailExists(email: string) {
+    return this.request<{ exists: boolean }>('/api/auth/check-email', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    })
+  }
+
   async resetPassword(email: string) {
     return this.request<{ message: string }>('/api/auth/reset-password', {
       method: 'POST',

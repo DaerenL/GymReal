@@ -42,12 +42,12 @@ export default function PostCard({ post, onReact, onComment }: PostCardProps) {
       </div>
 
       {/* Caption */}
-      <div className="px-4 py-3">
+      <div className="px-4 pt-3 pb-1">
         <p className="text-sm text-foreground leading-relaxed text-balance">{post.caption}</p>
       </div>
 
-      {/* Actions */}
-      <div className="flex items-center gap-3 px-4 pb-3">
+      {/* Likes and Comments - Bottom Left */}
+      <div className="flex items-center gap-3 pl-2 pr-4 pt-3 pb-2">
         {/* React Button */}
         <button
           onClick={onReact}
@@ -60,7 +60,7 @@ export default function PostCard({ post, onReact, onComment }: PostCardProps) {
           <span className="text-sm font-semibold">{post.reactions}</span>
         </button>
 
-        {/* Comment Button - Added onClick handler */}
+        {/* Comment Button */}
         <button
           onClick={onComment}
           className="flex items-center gap-2 min-h-[44px] min-w-[44px] px-3 bg-secondary text-muted-foreground rounded-xl hover:text-foreground transition-all duration-200"

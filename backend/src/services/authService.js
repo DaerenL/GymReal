@@ -161,6 +161,29 @@ export class AuthService {
   }
 
   /**
+   * Check if email exists in the system
+   * @param {string} email - User email
+   * @returns {Promise<{exists: boolean, error: Error|null}>}
+   */
+  static async checkEmailExists(email) {
+    try {
+      // Use admin API to list users and check if email exists
+      const { data, error } = await supabaseAdmin.auth.admin.listUsers()
+      
+      if (error) {
+        return { exists: false, error }
+      }
+
+      // Check if any user has this email
+      const emailExists = data.users.some(user => user.email === email)
+      
+      return { exists: emailExists, error: null }
+    } catch (error) {
+      return { exists: false, error }
+    }
+  }
+
+  /**
    * Reset password (sends reset email)
    * @param {string} email - User email
    * @returns {Promise<{success: boolean, error: Error|null}>}

@@ -98,6 +98,41 @@ export class AuthController {
   }
 
   /**
+   * Check if email exists
+   */
+  static async checkEmailExists(req, res) {
+    try {
+      const { email } = req.body
+
+      if (!email) {
+        return res.status(400).json({
+          success: false,
+          error: 'Email is required'
+        })
+      }
+
+      const { exists, error } = await AuthService.checkEmailExists(email)
+
+      if (error) {
+        return res.status(500).json({
+          success: false,
+          error: 'Failed to check email'
+        })
+      }
+
+      res.json({
+        success: true,
+        exists: exists
+      })
+    } catch (error) {
+      res.status(500).json({
+        success: false,
+        error: 'Internal server error'
+      })
+    }
+  }
+
+  /**
    * Handle password reset request
    */
   static async resetPassword(req, res) {
@@ -108,6 +143,23 @@ export class AuthController {
         return res.status(400).json({
           success: false,
           error: 'Email is required'
+        })
+      }
+
+      // First check if email exists
+      const { exists, error: checkError } = await AuthService.checkEmailExists(email)
+      
+      if (checkError) {
+        return res.status(500).json({
+          success: false,
+          error: 'Failed to verify email'
+        })
+      }
+
+      if (!exists) {
+        return res.status(400).json({
+          success: false,
+          error: 'No account found with this email address'
         })
       }
 

@@ -12,9 +12,10 @@ import { api } from "@/lib/api"
 interface LoginFormProps {
   onLoginSuccess: () => void
   onNavigateToRegister?: () => void
+  onNavigateToForgotPassword?: () => void
 }
 
-export default function LoginForm({ onLoginSuccess, onNavigateToRegister }: LoginFormProps) {
+export default function LoginForm({ onLoginSuccess, onNavigateToRegister, onNavigateToForgotPassword }: LoginFormProps) {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [isLoading, setIsLoading] = useState(false)
@@ -161,23 +162,8 @@ export default function LoginForm({ onLoginSuccess, onNavigateToRegister }: Logi
           <div className="flex justify-end pt-2">
             <button
               type="button"
-              onClick={async () => {
-                if (!email) {
-                  setError("Please enter your email address first")
-                  return
-                }
-                try {
-                  // Use backend API for password reset
-                  const result = await api.resetPassword(email)
-                  if (!result.success) {
-                    setError(result.error || "Failed to send reset email")
-                  } else {
-                    setError("")
-                    alert("Password reset email sent! Check your inbox.")
-                  }
-                } catch (err) {
-                  setError("Failed to send reset email")
-                }
+              onClick={() => {
+                onNavigateToForgotPassword?.()
               }}
               className="text-xs text-accent hover:text-accent/80 transition-colors"
             >

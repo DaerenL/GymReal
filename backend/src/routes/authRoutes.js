@@ -8,6 +8,7 @@ const router = express.Router()
  */
 router.post('/signup', AuthController.signUp)
 router.post('/signin', AuthController.signIn)
+router.post('/check-email', AuthController.checkEmailExists)
 router.post('/reset-password', AuthController.resetPassword)
 router.get('/verify', AuthController.verifySession)
 
