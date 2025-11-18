@@ -1,10 +1,9 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
-import { ArrowLeft, Camera, Loader2, RotateCw, Send, AlertCircle } from "lucide-react"
+import { ArrowLeft, Camera, Loader2, RotateCw, Send, AlertCircle, Zap } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import BottomNav from "@/components/bottom-nav"
 import { supabase } from "@/lib/supabase"
 
 interface CaptureScreenProps {
@@ -21,6 +20,7 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
   const [capturedPhoto, setCapturedPhoto] = useState<string | null>(null)
   const [error, setError] = useState<string>("")
   const [cameraError, setCameraError] = useState<string>("")
+  const [zoomLevel, setZoomLevel] = useState<number>(1)
   
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -31,10 +31,6 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
     startCamera()
     return () => {
       stopCamera()
-      // Clean up captured photo URL
-      if (capturedPhoto) {
-        URL.revokeObjectURL(capturedPhoto)
-      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [facingMode])
@@ -58,7 +54,38 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
       
       if (videoRef.current) {
         videoRef.current.srcObject = stream
-        videoRef.current.play()
+        
+        // Wait for video to be ready before playing
+        await new Promise<void>((resolve) => {
+          if (videoRef.current) {
+            const video = videoRef.current
+            const onLoadedMetadata = () => {
+              video.removeEventListener('loadedmetadata', onLoadedMetadata)
+              resolve()
+            }
+            video.addEventListener('loadedmetadata', onLoadedMetadata)
+            
+            // If already loaded, resolve immediately
+            if (video.readyState >= 1) {
+              video.removeEventListener('loadedmetadata', onLoadedMetadata)
+              resolve()
+            }
+          } else {
+            resolve()
+          }
+        })
+        
+        // Play video with error handling
+        if (videoRef.current) {
+          try {
+            await videoRef.current.play()
+          } catch (playError) {
+            // Ignore play errors if video is being stopped/reloaded
+            if (videoRef.current.srcObject === stream) {
+              throw playError
+            }
+          }
+        }
       }
     } catch (err) {
       console.error('Error accessing camera:', err)
@@ -72,6 +99,7 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
       streamRef.current = null
     }
     if (videoRef.current) {
+      videoRef.current.pause()
       videoRef.current.srcObject = null
     }
   }
@@ -85,30 +113,40 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
 
     if (!context) return
 
+    const videoWidth = video.videoWidth || video.clientWidth
+    const videoHeight = video.videoHeight || video.clientHeight
+
+    if (videoWidth === 0 || videoHeight === 0) {
+      return
+    }
+
     // Set canvas dimensions to match video
-    canvas.width = video.videoWidth
-    canvas.height = video.videoHeight
+    canvas.width = videoWidth
+    canvas.height = videoHeight
 
-    // Draw video frame to canvas
-    context.drawImage(video, 0, 0, canvas.width, canvas.height)
+    // Handle front camera mirroring
+    if (facingMode === "user") {
+      // Flip horizontally for front camera
+      context.translate(canvas.width, 0)
+      context.scale(-1, 1)
+      context.drawImage(video, 0, 0, canvas.width, canvas.height)
+      // Reset transform
+      context.setTransform(1, 0, 0, 1, 0, 0)
+    } else {
+      // Back camera - no flipping needed
+      context.drawImage(video, 0, 0, canvas.width, canvas.height)
+    }
 
-    // Convert to blob and create preview URL
-    canvas.toBlob((blob) => {
-      if (blob) {
-        const photoUrl = URL.createObjectURL(blob)
-        setCapturedPhoto(photoUrl)
-        setPhotoTaken(true)
-        stopCamera()
-      }
-    }, 'image/jpeg', 0.9)
+    // Convert to data URL for immediate display
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.9)
+    setCapturedPhoto(dataUrl)
+    setPhotoTaken(true)
+    stopCamera()
   }
 
   const handleRetake = () => {
     setCaption("")
     setPhotoTaken(false)
-    if (capturedPhoto) {
-      URL.revokeObjectURL(capturedPhoto)
-    }
     setCapturedPhoto(null)
     setError("")
     startCamera()
@@ -119,7 +157,10 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
   }
 
   const handlePost = async () => {
-    if (!photoTaken || !capturedPhoto || !canvasRef.current) return
+    if (!photoTaken || !capturedPhoto) {
+      setError("Please take a photo first")
+      return
+    }
 
     setIsPosting(true)
     setError("")
@@ -134,12 +175,32 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
         return
       }
 
-      // Convert canvas to blob for upload
-      const blob = await new Promise<Blob | null>((resolve) => {
-        canvasRef.current?.toBlob(resolve, 'image/jpeg', 0.9)
-      })
+      // Convert data URL to blob for upload
+      if (!capturedPhoto || !capturedPhoto.startsWith('data:')) {
+        setError("Failed to process image")
+        setIsPosting(false)
+        return
+      }
 
-      if (!blob) {
+      let blob: Blob
+      try {
+        // Convert data URL to blob
+        const base64Data = capturedPhoto.split(',')[1]
+        const byteCharacters = atob(base64Data)
+        const byteNumbers = new Array(byteCharacters.length)
+        for (let i = 0; i < byteCharacters.length; i++) {
+          byteNumbers[i] = byteCharacters.charCodeAt(i)
+        }
+        const byteArray = new Uint8Array(byteNumbers)
+        blob = new Blob([byteArray], { type: 'image/jpeg' })
+
+        if (!blob || blob.size === 0) {
+          setError("Failed to process image")
+          setIsPosting(false)
+          return
+        }
+      } catch (blobError) {
+        console.error('Error converting image to blob:', blobError)
         setError("Failed to process image")
         setIsPosting(false)
         return
@@ -190,13 +251,25 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
       }
 
       // Get image dimensions
-      const img = new Image()
-      img.src = capturedPhoto
-      await new Promise((resolve) => {
-        img.onload = resolve
-      })
-      const width = img.width
-      const height = img.height
+      let width = 0
+      let height = 0
+      try {
+        const img = new Image()
+        img.src = capturedPhoto
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve()
+          img.onerror = () => reject(new Error('Failed to load image'))
+          // Timeout after 5 seconds
+          setTimeout(() => reject(new Error('Image load timeout')), 5000)
+        })
+        width = img.width
+        height = img.height
+      } catch (imgError) {
+        console.error('Error getting image dimensions:', imgError)
+        // Continue with default dimensions if we can't get them
+        width = 0
+        height = 0
+      }
 
       // Create post
       const { data: postData, error: postError } = await supabase
@@ -245,28 +318,48 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
 
   return (
     <div className="flex flex-col h-screen bg-background max-w-[390px] mx-auto">
-      <div className="flex items-center justify-between px-4 py-4 border-b border-border">
-        <button onClick={onBack} className="p-2 hover:bg-secondary rounded-xl transition-colors" aria-label="Back">
-          <ArrowLeft size={24} className="text-foreground" />
-        </button>
-        <h1 className="text-lg font-bold text-foreground">New Post</h1>
-        <div className="w-10" />
-      </div>
+      {!photoTaken ? (
+        <>
+          {/* Top Bar */}
+          <div className="flex items-center justify-between px-4 py-4 bg-black z-10">
+            <button 
+              onClick={onBack} 
+              className="p-2 hover:bg-black/50 rounded-full transition-colors" 
+              aria-label="Back"
+            >
+              <ArrowLeft size={24} className="text-accent" />
+            </button>
+            <h1 className="text-xl font-bold text-white">New Post</h1>
+            <div className="w-10" />
+          </div>
 
-      <div className="flex flex-col flex-1 overflow-hidden">
-        {/* Camera Preview / Photo Preview */}
-        <div className="relative w-full aspect-square bg-secondary overflow-hidden flex-shrink-0">
-          {!photoTaken ? (
-            <>
+          {/* Camera Preview */}
+          <div className="relative flex-1 overflow-hidden bg-black flex items-center justify-center">
+            <div className="relative w-full max-w-full aspect-[3/4] overflow-hidden">
+              {/* Video Feed */}
               <video
                 ref={videoRef}
                 autoPlay
                 playsInline
                 muted
-                className={`w-full h-full object-cover ${facingMode === "user" ? "scale-x-[-1]" : ""}`}
+                className={`absolute inset-0 w-full h-full object-cover ${facingMode === "user" ? "scale-x-[-1]" : ""}`}
               />
+
+              {/* Camera Controls Overlay */}
+              <div className="absolute bottom-0 left-0 right-0 z-10 flex items-center justify-between px-4 pb-4">
+                {/* Flash icon placeholder - left */}
+                <div className="w-10 h-10" />
+                
+                {/* Zoom indicator placeholder - center */}
+                <div className="w-10 h-10" />
+                
+                {/* Right side placeholder */}
+                <div className="w-10 h-10" />
+              </div>
+
+              {/* Camera Error Overlay */}
               {cameraError && (
-                <div className="absolute inset-0 flex items-center justify-center bg-secondary/90 p-6">
+                <div className="absolute inset-0 flex items-center justify-center bg-black/90 p-6 z-20">
                   <div className="text-center">
                     <AlertCircle className="w-12 h-12 text-destructive mx-auto mb-3" />
                     <p className="text-destructive text-sm font-semibold mb-2">Camera Error</p>
@@ -281,99 +374,134 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
                   </div>
                 </div>
               )}
-            </>
-          ) : (
-            capturedPhoto && (
+            </div>
+          </div>
+
+          {/* Zoom Indicator */}
+          <div className="bg-black flex items-center justify-center pt-1 mb-0">
+            <div className="relative bg-black/50 backdrop-blur-sm rounded-full px-4 py-2 flex items-center justify-center">
+              <div className="absolute inset-1 rounded-full bg-white/10"></div>
+              <span className="text-accent text-sm font-medium relative z-10">{zoomLevel.toFixed(1)}x</span>
+            </div>
+          </div>
+
+          {/* Bottom Control Bar */}
+          <div className="bg-black px-4 py-10 flex items-center justify-center gap-6">
+            {/* Flash Button */}
+            <button
+              disabled={!!cameraError}
+              className="relative w-16 h-16 bg-black/50 backdrop-blur-sm rounded-full hover:bg-black/70 transition-colors disabled:opacity-50 flex items-center justify-center"
+              aria-label="Flash"
+            >
+              <div className="absolute inset-1 rounded-full bg-white/10"></div>
+              <Zap size={24} className="text-accent relative z-10" />
+            </button>
+
+            {/* Circular Capture Button */}
+            <button
+              onClick={handleTakePhoto}
+              disabled={!!cameraError}
+              className="relative w-20 h-20 rounded-full bg-white/20 border-4 border-white shadow-lg hover:scale-105 active:scale-95 transition-transform disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center group p-1"
+              aria-label="Take Photo"
+            >
+              {/* Inner white circle */}
+              <div className="w-full h-full rounded-full bg-white group-active:bg-white/90 transition-colors"></div>
+            </button>
+
+            {/* Flip Camera Button */}
+            <button
+              onClick={handleFlipCamera}
+              disabled={!!cameraError}
+              className="relative w-16 h-16 bg-black/50 backdrop-blur-sm rounded-full hover:bg-black/70 transition-colors disabled:opacity-50 flex items-center justify-center"
+              aria-label="Flip Camera"
+            >
+              <div className="absolute inset-1 rounded-full bg-white/10"></div>
+              <RotateCw size={24} className="text-accent relative z-10" />
+            </button>
+          </div>
+
+          {/* Hidden canvas for photo capture */}
+          <canvas ref={canvasRef} className="hidden" />
+        </>
+      ) : (
+        // Photo Preview & Caption View
+        <div className="flex flex-col flex-1 overflow-hidden">
+          {/* Header */}
+          <div className="flex items-center justify-between px-4 py-4 border-b border-border">
+            <button onClick={onBack} className="p-2 hover:bg-secondary rounded-xl transition-colors" aria-label="Back">
+              <ArrowLeft size={24} className="text-accent" />
+            </button>
+            <h1 className="text-xl font-bold text-foreground">New Post</h1>
+            <div className="w-10" />
+          </div>
+
+          {/* Photo Preview */}
+          <div className="relative w-full aspect-[3/4] bg-secondary overflow-hidden flex-shrink-0">
+            {capturedPhoto && (
               <img
                 src={capturedPhoto}
                 alt="Captured photo"
                 className="w-full h-full object-cover"
               />
-            )
-          )}
-          {/* Hidden canvas for photo capture */}
-          <canvas ref={canvasRef} className="hidden" />
-        </div>
+            )}
+          </div>
 
-        {/* Error Message */}
-        {error && (
-          <div className="px-4 pt-3">
-            <div className="bg-destructive/10 border border-destructive/30 rounded-xl px-4 py-3">
-              <p className="text-sm text-destructive">{error}</p>
+          {/* Error Message */}
+          {error && (
+            <div className="px-4 pt-3">
+              <div className="bg-destructive/10 border border-destructive/30 rounded-xl px-4 py-3">
+                <p className="text-sm text-destructive">{error}</p>
+              </div>
+            </div>
+          )}
+
+          {/* Caption Input */}
+          <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 bg-card">
+            <div className="space-y-2">
+              <label htmlFor="caption" className="text-sm font-medium text-foreground block">
+                What's on your mind?
+              </label>
+              <Textarea
+                id="caption"
+                placeholder="Add a caption..."
+                value={caption}
+                onChange={(e) => setCaption(e.target.value)}
+                disabled={isPosting}
+                className="min-h-24 rounded-2xl bg-secondary text-foreground placeholder:text-muted-foreground border-0 focus:ring-2 focus:ring-accent resize-none"
+              />
             </div>
           </div>
-        )}
 
-        {/* Scrollable Content Area */}
-        <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 bg-card border-t border-border">
-          {!photoTaken && (
-            <>
-              <button
-                onClick={handleTakePhoto}
-                disabled={isPosting || !!cameraError}
-                className="w-full h-12 rounded-2xl bg-accent text-accent-foreground font-semibold hover:bg-accent/90 transition-all duration-200 disabled:opacity-50 flex items-center justify-center gap-2"
-              >
-                <Camera size={20} />
-                Take Photo
-              </button>
-
-              <button
-                onClick={handleFlipCamera}
-                disabled={isPosting || !!cameraError}
-                className="w-full h-12 rounded-2xl bg-secondary text-foreground font-semibold hover:bg-secondary/80 transition-all duration-200 disabled:opacity-50 flex items-center justify-center gap-2"
-              >
-                <RotateCw size={20} />
-                Flip Camera
-              </button>
-            </>
-          )}
-
-          <div className="space-y-2">
-            <label htmlFor="caption" className="text-sm font-medium text-foreground block">
-              Add a caption...
-            </label>
-            <Textarea
-              id="caption"
-              placeholder="What's on your mind?"
-              value={caption}
-              onChange={(e) => setCaption(e.target.value)}
+          {/* Action Buttons - Fixed at Bottom */}
+          <div className="flex-shrink-0 px-4 py-3 bg-card border-t border-border flex gap-3">
+            <Button
+              onClick={handleRetake}
               disabled={isPosting}
-              className="h-16 rounded-2xl bg-secondary text-foreground placeholder:text-muted-foreground border-0 focus:ring-2 focus:ring-accent resize-none"
-            />
+              variant="outline"
+              className="flex-1 h-12 rounded-2xl font-semibold bg-transparent"
+            >
+              Retake
+            </Button>
+            <Button
+              onClick={handlePost}
+              disabled={isPosting || !photoTaken}
+              className="flex-1 h-12 rounded-2xl bg-accent text-accent-foreground font-semibold hover:bg-accent/90 disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              {isPosting ? (
+                <>
+                  <Loader2 size={20} className="animate-spin" />
+                  Posting...
+                </>
+              ) : (
+                <>
+                  <Send size={20} />
+                  Post
+                </>
+              )}
+            </Button>
           </div>
         </div>
-
-        {/* Action Buttons - Fixed at Bottom */}
-        <div className="flex-shrink-0 px-4 py-3 bg-card border-t border-border flex gap-3">
-          <Button
-            onClick={handleRetake}
-            disabled={isPosting}
-            variant="outline"
-            className="flex-1 h-12 rounded-2xl font-semibold bg-transparent"
-          >
-            Retake
-          </Button>
-          <Button
-            onClick={handlePost}
-            disabled={isPosting || !photoTaken}
-            className="flex-1 h-12 rounded-2xl bg-accent text-accent-foreground font-semibold hover:bg-accent/90 disabled:opacity-50 flex items-center justify-center gap-2"
-          >
-            {isPosting ? (
-              <>
-                <Loader2 size={20} className="animate-spin" />
-                Posting...
-              </>
-            ) : (
-              <>
-                <Send size={20} />
-                Post
-              </>
-            )}
-          </Button>
-        </div>
-      </div>
-
-      <BottomNav activeTab="capture" onNavigate={onNavigate} />
+      )}
     </div>
   )
 }

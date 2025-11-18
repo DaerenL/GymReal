@@ -29,8 +29,8 @@ export default function BottomNav({ activeTab = "feed", onNavigate }: BottomNavP
           <button
             key={item.id}
             onClick={() => onNavigate?.(item.id)}
-            className={`flex flex-col items-center justify-center gap-1 min-h-[44px] min-w-[44px] rounded-2xl transition-all duration-200 ${
-              activeTab === item.id ? "text-accent bg-accent/10" : "text-muted-foreground hover:text-foreground"
+            className={`flex flex-col items-center justify-center gap-1 min-h-[44px] min-w-[44px] transition-all duration-200 ${
+              activeTab === item.id ? "text-accent" : "text-muted-foreground hover:text-foreground"
             }`}
             aria-label={item.label}
             aria-current={activeTab === item.id ? "page" : undefined}

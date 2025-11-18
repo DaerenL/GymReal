@@ -134,7 +134,7 @@ export default function FeedScreen({
       <FeedTopBar onRefresh={handleRefresh} isRefreshing={isRefreshing} />
 
       {/* Feed content */}
-      <main className="flex-1 overflow-y-auto px-4 pt-4 pb-8">
+      <main className="flex-1 overflow-y-auto px-4 pt-4 pb-8 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
         <div className="space-y-4">
           {posts.map((post) => (
             <PostCard

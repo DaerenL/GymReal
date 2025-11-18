@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
-import { LogOut, Edit2 } from "lucide-react"
+import { LogOut, Edit2, Grid3x3, ArrowLeft, Heart, MessageCircle } from "lucide-react"
 import BottomNav from "@/components/bottom-nav"
 import { supabase } from "@/lib/supabase"
 import { cache } from "@/lib/cache"
@@ -14,7 +14,18 @@ interface ProfileScreenProps {
 
 interface UserPost {
   id: string
+  postId: number
   image: string
+  caption?: string | null
+}
+
+interface PostDetail {
+  postId: number
+  image: string
+  caption: string | null
+  likes: number
+  comments: number
+  userLiked: boolean
 }
 
 export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenProps) {
@@ -28,6 +39,8 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
   } | null>(null)
   const [userPosts, setUserPosts] = useState<UserPost[]>([])
   const [loading, setLoading] = useState(true)
+  const [selectedPost, setSelectedPost] = useState<PostDetail | null>(null)
+  const [loadingPostDetail, setLoadingPostDetail] = useState(false)
 
   useEffect(() => {
     async function fetchProfile() {
@@ -89,6 +102,7 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
             .from('posts')
             .select(`
               postId,
+              caption,
               post_media (
                 postMediaId,
                 publicUrl
@@ -141,7 +155,9 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
           
           return {
             id: post.postId.toString(),
-            image: image
+            postId: post.postId,
+            image: image,
+            caption: post.caption || null
           }
         })
 
@@ -177,64 +193,115 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
     onLogOut?.()
   }
 
+  const handlePostClick = async (post: UserPost) => {
+    setLoadingPostDetail(true)
+    try {
+      // Fetch likes count and check if current user liked
+      const { data: { user: authUser } } = await supabase.auth.getUser()
+      
+      const [likesResult, commentsResult] = await Promise.all([
+        supabase
+          .from('likes')
+          .select('*', { count: 'exact', head: false })
+          .eq('postId', post.postId),
+        supabase
+          .from('comments')
+          .select('*', { count: 'exact', head: false })
+          .eq('postId', post.postId)
+      ])
+
+      const likes = likesResult.count || 0
+      const comments = commentsResult.count || 0
+      
+      // Check if current user liked this post
+      let userLiked = false
+      if (authUser) {
+        const { data: userLike } = await supabase
+          .from('likes')
+          .select('likeId')
+          .eq('postId', post.postId)
+          .eq('userId', authUser.id)
+          .single()
+        
+        userLiked = !!userLike
+      }
+
+      setSelectedPost({
+        postId: post.postId,
+        image: post.image,
+        caption: post.caption || null,
+        likes,
+        comments,
+        userLiked
+      })
+    } catch (error) {
+      console.error('Error fetching post details:', error)
+    } finally {
+      setLoadingPostDetail(false)
+    }
+  }
+
+  const handleClosePostDetail = () => {
+    setSelectedPost(null)
+  }
+
   return (
     <div className="flex flex-col h-screen bg-background max-w-[390px] mx-auto pb-24">
       {user ? (
         <>
           {/* Header */}
           <header className="bg-secondary border-b border-border px-6 pt-6 pb-6">
-            <div className="flex items-start gap-4">
-              <img
-                src={user.avatar || "/placeholder.svg"}
-                alt={user.displayName}
-                className="w-16 h-16 rounded-2xl object-cover bg-muted"
-                onError={async (e) => {
-                  console.error('Avatar image failed to load:', user.avatar)
-                  
-                  // Try to verify the URL is correct
-                  if (user.avatar && user.avatar.startsWith('http')) {
-                    try {
-                      const response = await fetch(user.avatar, { method: 'HEAD' })
-                      console.log('Avatar URL fetch status:', response.status, response.statusText)
-                      if (!response.ok) {
-                        console.error('Avatar URL returns error status:', response.status)
+            <div className="flex flex-col">
+              <div className="flex items-center gap-4 mb-4 pl-9">
+                <img
+                  src={user.avatar || "/placeholder.svg"}
+                  alt={user.displayName}
+                  className="w-16 h-16 rounded-full object-cover bg-muted"
+                  onError={async (e) => {
+                    console.error('Avatar image failed to load:', user.avatar)
+                    
+                    // Try to verify the URL is correct
+                    if (user.avatar && user.avatar.startsWith('http')) {
+                      try {
+                        const response = await fetch(user.avatar, { method: 'HEAD' })
+                        console.log('Avatar URL fetch status:', response.status, response.statusText)
+                        if (!response.ok) {
+                          console.error('Avatar URL returns error status:', response.status)
+                        }
+                      } catch (fetchErr) {
+                        console.error('Error fetching avatar URL:', fetchErr)
                       }
-                    } catch (fetchErr) {
-                      console.error('Error fetching avatar URL:', fetchErr)
                     }
-                  }
-                  
-                  // Fallback to placeholder if image fails to load
-                  e.currentTarget.src = "/user-avatar-1.png"
-                }}
-              />
-              <div className="flex-1">
-                <h1 className="text-xl font-bold text-foreground">{user.displayName}</h1>
-                <p className="text-sm text-muted-foreground">{user.username}</p>
-                <div className="flex items-center gap-2 mt-2">
-                  <div className="flex items-center gap-1 bg-accent/10 px-3 py-1 rounded-full">
-                    <span className="text-lg">🔥</span>
-                    <span className="text-sm font-semibold text-accent">{user.streak}</span>
-                  </div>
+                    
+                    // Fallback to placeholder if image fails to load
+                    e.currentTarget.src = "/user-avatar-1.png"
+                  }}
+                />
+                <div>
+                  <h1 className="text-xl font-bold text-foreground">{user.displayName}</h1>
+                  <p className="text-sm text-muted-foreground">{user.username}</p>
+                </div>
+              </div>
+              {/* Stats Section */}
+              <div className="flex items-center justify-between">
+                <div className="text-center flex-1">
+                  <p className="text-xl font-bold text-foreground">{user.postsThisWeek}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Posts</p>
+                </div>
+                <div className="text-center flex-1">
+                  <p className="text-xl font-bold text-foreground">{user.streak}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Streak</p>
+                </div>
+                <div className="text-center flex-1">
+                  <p className="text-xl font-bold text-foreground">{user.friends}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Friends</p>
                 </div>
               </div>
             </div>
           </header>
 
-          {/* Stats Section */}
-          <section className="px-6 py-6 grid grid-cols-2 gap-4">
-            <div className="bg-secondary rounded-2xl p-4 text-center">
-              <p className="text-2xl font-bold text-accent">{user.postsThisWeek}</p>
-              <p className="text-xs text-muted-foreground mt-1">Posts this week</p>
-            </div>
-            <div className="bg-secondary rounded-2xl p-4 text-center">
-              <p className="text-2xl font-bold text-accent">{user.friends}</p>
-              <p className="text-xs text-muted-foreground mt-1">Friends</p>
-            </div>
-          </section>
-
           {/* Action Buttons */}
-          <section className="px-6 flex gap-3 mb-6">
+          <section className="px-6 pt-4 flex gap-3 mb-4">
             <Button
               variant="outline"
               className="flex-1 h-12 rounded-2xl border-muted-foreground/30 hover:bg-secondary bg-transparent"
@@ -244,8 +311,7 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
             </Button>
             <Button
               onClick={handleLogOut}
-              variant="destructive"
-              className="flex-1 h-12 rounded-2xl bg-red-600 hover:bg-red-700 text-white"
+              className="flex-1 h-12 rounded-2xl bg-accent text-accent-foreground hover:bg-accent/90"
             >
               <LogOut size={18} className="mr-2" />
               Log Out
@@ -253,16 +319,20 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
           </section>
 
           {/* Posts Grid */}
-          <section className="flex-1 overflow-y-auto px-6">
-            <h2 className="text-lg font-bold text-foreground mb-4">Past Posts</h2>
+          <section className="flex-1 overflow-y-auto">
+            <div className="flex items-center justify-center gap-2 mb-4 px-6 border-b-2 border-white pb-2 mx-4">
+              <Grid3x3 size={16} className="text-foreground" />
+              <h2 className="text-base font-bold text-foreground">Posts</h2>
+            </div>
             {userPosts.length === 0 ? (
               <p className="text-muted-foreground text-center py-8">No posts yet</p>
             ) : (
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-3 gap-0">
                 {userPosts.map((post) => (
                   <div
                     key={post.id}
-                    className="aspect-square rounded-2xl overflow-hidden bg-muted border border-border hover:opacity-80 transition-opacity"
+                    onClick={() => handlePostClick(post)}
+                    className="aspect-square overflow-hidden bg-muted hover:opacity-80 transition-opacity cursor-pointer"
                   >
                     <img src={post.image || "/placeholder.svg"} alt="Post thumbnail" className="w-full h-full object-cover" />
                   </div>
@@ -278,6 +348,64 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
         <div className="fixed bottom-20 left-0 right-0 max-w-[390px] mx-auto z-50">
           <div className="relative h-1.5 w-full overflow-hidden bg-secondary">
             <div className="absolute h-full w-1/3 animate-loading bg-accent rounded-full" />
+          </div>
+        </div>
+      )}
+
+      {/* Post Detail Modal */}
+      {selectedPost && (
+        <div className="fixed inset-0 bg-background z-50 flex flex-col max-w-[390px] mx-auto">
+          {/* Header */}
+          <div className="flex items-center gap-3 px-4 py-4 border-b border-border">
+            <button 
+              onClick={handleClosePostDetail} 
+              className="p-2 hover:bg-secondary rounded-xl transition-colors" 
+              aria-label="Back"
+            >
+              <ArrowLeft size={24} className="text-foreground" />
+            </button>
+            <h1 className="text-lg font-bold text-foreground">Post</h1>
+          </div>
+
+          {/* Post Preview */}
+          <div className="px-4 py-4 border-b border-border">
+            <div className="flex gap-3">
+              <img
+                src={user?.avatar || "/placeholder.svg"}
+                alt={user?.displayName || "User"}
+                className="w-10 h-10 rounded-full bg-secondary"
+              />
+              <div className="flex-1">
+                <p className="text-sm font-bold text-foreground">{user?.displayName || "User"}</p>
+                {selectedPost.caption && (
+                  <p className="text-sm text-foreground mt-1 text-balance">{selectedPost.caption}</p>
+                )}
+              </div>
+            </div>
+            <div className="mt-3 w-full aspect-[3/4] bg-secondary overflow-hidden">
+              <img 
+                src={selectedPost.image || "/placeholder.svg"} 
+                alt={selectedPost.caption || "Post"} 
+                className="w-full h-full object-cover" 
+              />
+            </div>
+          </div>
+
+          {/* Likes and Comments Stats */}
+          <div className="px-4 py-4 border-b border-border">
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2">
+                <Heart 
+                  size={20} 
+                  className={selectedPost.userLiked ? "text-accent fill-accent" : "text-foreground"} 
+                />
+                <span className="text-sm font-semibold text-foreground">{selectedPost.likes}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <MessageCircle size={20} className="text-foreground" />
+                <span className="text-sm font-semibold text-foreground">{selectedPost.comments}</span>
+              </div>
+            </div>
           </div>
         </div>
       )}
