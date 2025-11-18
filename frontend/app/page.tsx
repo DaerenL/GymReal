@@ -31,25 +31,31 @@ export default function Page() {
   useEffect(() => {
     async function checkSession() {
       try {
-        const { data: { session }, error } = await supabase.auth.getSession()
+        // Use getUser() to validate the session with the server
+        // This ensures we only auto-login if the session is actually valid
+        const { data: { user }, error } = await supabase.auth.getUser()
         
         if (error) {
           console.error('Error checking session:', error)
+          // Clear any invalid session
+          await supabase.auth.signOut()
           setIsCheckingSession(false)
           return
         }
 
-        if (session?.user) {
-          console.log('Existing session found, auto-logging in')
+        if (user) {
+          console.log('Valid session found, auto-logging in')
           setCurrentScreen("feed")
           
           // Prefetch user profile data in the background for faster loading
-          prefetchUserData(session.user.id)
+          prefetchUserData(user.id)
         } else {
-          console.log('No existing session found')
+          console.log('No valid session found')
         }
       } catch (err) {
         console.error('Error checking session:', err)
+        // Clear session on error
+        await supabase.auth.signOut()
       } finally {
         setIsCheckingSession(false)
       }
