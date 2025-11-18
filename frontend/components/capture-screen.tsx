@@ -327,7 +327,7 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
               className="p-2 hover:bg-black/50 rounded-full transition-colors" 
               aria-label="Back"
             >
-              <ArrowLeft size={24} className="text-accent" />
+              <ArrowLeft size={24} className="text-white" />
             </button>
             <h1 className="text-xl font-bold text-white">New Post</h1>
             <div className="w-10" />
@@ -429,7 +429,7 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-4 border-b border-border">
             <button onClick={onBack} className="p-2 hover:bg-secondary rounded-xl transition-colors" aria-label="Back">
-              <ArrowLeft size={24} className="text-accent" />
+              <ArrowLeft size={24} className="text-white" />
             </button>
             <h1 className="text-xl font-bold text-foreground">New Post</h1>
             <div className="w-10" />
