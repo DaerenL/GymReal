@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase"
 interface UserProfileScreenProps {
   userId: string
   onBack: () => void
+  viewerHasPostedToday?: boolean
 }
 
 interface UserPost {
@@ -37,7 +38,7 @@ interface Comment {
   time: string
 }
 
-export default function UserProfileScreen({ userId, onBack }: UserProfileScreenProps) {
+export default function UserProfileScreen({ userId, onBack, viewerHasPostedToday = true }: UserProfileScreenProps) {
   const STREAK_RESET_HOURS = 48
 
   const normalizeStreakValue = async (streakData: any, targetUserId: string): Promise<number> => {
@@ -639,16 +640,27 @@ export default function UserProfileScreen({ userId, onBack }: UserProfileScreenP
         {userPosts.length === 0 ? (
           <p className="text-muted-foreground text-center py-8">No posts yet</p>
         ) : (
-          <div className="grid grid-cols-3 gap-0">
-            {userPosts.map((post) => (
-              <div
-                key={post.id}
-                onClick={() => handlePostClick(post)}
-                className="aspect-[3/4] overflow-hidden bg-muted hover:opacity-80 transition-opacity cursor-pointer"
-              >
-                <img src={post.image || "/placeholder.svg"} alt="Post thumbnail" className="w-full h-full object-cover" />
+          <div className="relative">
+            <div className={`grid grid-cols-3 gap-0 ${viewerHasPostedToday ? "" : "filter blur-sm pointer-events-none"}`}>
+              {userPosts.map((post) => (
+                <div
+                  key={post.id}
+                  onClick={() => viewerHasPostedToday && handlePostClick(post)}
+                  className={`aspect-[3/4] overflow-hidden bg-muted transition-opacity ${
+                    viewerHasPostedToday ? "hover:opacity-80 cursor-pointer" : ""
+                  }`}
+                >
+                  <img src={post.image || "/placeholder.svg"} alt="Post thumbnail" className="w-full h-full object-cover" />
+                </div>
+              ))}
+            </div>
+            {!viewerHasPostedToday && (
+              <div className="absolute inset-0 flex items-center justify-center">
+                <div className="mx-8 rounded-2xl bg-background/85 backdrop-blur px-4 py-3 text-sm text-muted-foreground text-center border border-border">
+                  Post today to unlock and view your friends' posts.
+                </div>
               </div>
-            ))}
+            )}
           </div>
         )}
       </section>

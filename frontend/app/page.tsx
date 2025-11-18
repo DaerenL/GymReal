@@ -344,6 +344,7 @@ export default function Page() {
     return (
       <UserProfileScreen
         userId={viewingUserId}
+        viewerHasPostedToday={hasPostedToday}
         onBack={() => {
           setCurrentScreen(previousScreen)
           setViewingUserId(null)

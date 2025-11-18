@@ -72,8 +72,6 @@ export default function FeedScreen({
         return
       }
 
-      const today = new Date().toISOString().split("T")[0]
-
       const { data: feedData, error: feedError } = await supabase
         .from('posts')
         .select(`
@@ -93,8 +91,8 @@ export default function FeedScreen({
           comments(count)
         `)
         .in('userId', followingIds)
-        .eq('postDate', today)
         .order('createdAt', { ascending: false })
+        .limit(50)
 
       if (feedError) {
         throw feedError

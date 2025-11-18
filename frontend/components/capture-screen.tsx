@@ -21,19 +21,59 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
   const [error, setError] = useState<string>("")
   const [cameraError, setCameraError] = useState<string>("")
   const [zoomLevel, setZoomLevel] = useState<number>(1)
+  const [hasPostedToday, setHasPostedToday] = useState<boolean | null>(null)
+  const [checkingPostStatus, setCheckingPostStatus] = useState(true)
   
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
+  useEffect(() => {
+    async function checkPostedToday() {
+      try {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (!user) {
+          setHasPostedToday(false)
+          setCheckingPostStatus(false)
+          return
+        }
+
+        const today = new Date().toISOString().split("T")[0]
+        const { count, error } = await supabase
+          .from('posts')
+          .select('postId', { count: 'exact', head: true })
+          .eq('userId', user.id)
+          .eq('postDate', today)
+
+        if (error) {
+          console.error('Error checking post status:', error)
+          setHasPostedToday(false)
+        } else {
+          setHasPostedToday((count ?? 0) > 0)
+        }
+      } catch (err) {
+        console.error('Error checking post status:', err)
+        setHasPostedToday(false)
+      } finally {
+        setCheckingPostStatus(false)
+      }
+    }
+
+    checkPostedToday()
+  }, [])
+
   // Initialize camera on mount and when facing mode changes
   useEffect(() => {
-    startCamera()
-    return () => {
+    if (hasPostedToday === false) {
+      startCamera()
+      return () => {
+        stopCamera()
+      }
+    } else {
       stopCamera()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [facingMode])
+  }, [facingMode, hasPostedToday])
 
   const startCamera = async () => {
     try {
@@ -363,6 +403,45 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
       setError("An unexpected error occurred. Please try again.")
       setIsPosting(false)
     }
+  }
+
+  if (checkingPostStatus || hasPostedToday === null) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-black max-w-[390px] mx-auto">
+        <div className="w-8 h-8 border-2 border-white border-t-transparent rounded-full animate-spin" />
+      </div>
+    )
+  }
+
+  if (hasPostedToday) {
+    return (
+      <div className="flex flex-col h-screen bg-background max-w-[390px] mx-auto px-6 py-8 text-center space-y-6">
+        <div className="flex items-center justify-between">
+          <button
+            onClick={onBack}
+            className="px-4 py-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+          >
+            Close
+          </button>
+          <button
+            onClick={onBack}
+            className="px-4 py-2 rounded-full border border-border text-sm font-semibold text-foreground hover:bg-secondary transition-colors"
+          >
+            Back to Feed
+          </button>
+        </div>
+        <div className="flex flex-col items-center justify-center flex-1 space-y-4 px-4">
+          <div className="text-6xl">✅</div>
+          <h1 className="text-2xl font-bold text-foreground">You’ve already posted today</h1>
+          <p className="text-muted-foreground text-sm leading-relaxed max-w-sm">
+            Come back tomorrow to capture another moment and keep your streak going.
+          </p>
+          <Button onClick={onBack} className="mt-4 rounded-2xl px-6">
+            Go Back
+          </Button>
+        </div>
+      </div>
+    )
   }
 
   return (
