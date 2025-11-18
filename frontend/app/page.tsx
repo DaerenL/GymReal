@@ -357,6 +357,11 @@ export default function Page() {
       onNavigateToCapture={() => setCurrentScreen("capture")}
       onNavigateToComments={(post) => handleNavigateTo("comments", post)}
       onNavigate={handleNavigation}
+      onViewProfile={(userId) => {
+        setPreviousScreen("feed")
+        setViewingUserId(userId)
+        setCurrentScreen("userProfile")
+      }}
     />
   )
 }

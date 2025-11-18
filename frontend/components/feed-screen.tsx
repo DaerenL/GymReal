@@ -11,6 +11,7 @@ import { supabase } from "@/lib/supabase"
 interface Post {
   id: string
   postId: number
+  userId: string
   avatar: string
   username: string
   time: string
@@ -26,6 +27,7 @@ interface FeedScreenProps {
   onNavigateToCapture?: () => void
   onNavigateToComments?: (post: Post) => void
   onNavigate?: (tab: string) => void
+  onViewProfile?: (userId: string) => void
 }
 
 export default function FeedScreen({
@@ -33,6 +35,7 @@ export default function FeedScreen({
   onNavigateToCapture,
   onNavigateToComments,
   onNavigate,
+  onViewProfile,
 }: FeedScreenProps) {
   const [posts, setPosts] = useState<Post[]>([])
   const [isRefreshing, setIsRefreshing] = useState(false)
@@ -131,6 +134,7 @@ export default function FeedScreen({
           return {
             id: postId ? postId.toString() : `${post.userId}-${post.postDate}`,
             postId,
+            userId: post.userId,
             avatar: avatarUrl,
             username,
             time: formatDistanceToNow(createdAt, { addSuffix: true }),
@@ -281,6 +285,7 @@ export default function FeedScreen({
                 post={post}
                 onReact={() => handleLikeToggle(post)}
                 onComment={() => onNavigateToComments?.(post)}
+                onProfileClick={() => onViewProfile?.(post.userId)}
               />
             ))}
           </div>

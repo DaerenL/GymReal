@@ -1,9 +1,11 @@
 "use client"
 
+import type { KeyboardEvent } from "react"
 import { Heart, MessageCircle } from "lucide-react"
 
 interface Post {
   id: string
+  userId: string
   avatar: string
   username: string
   time: string
@@ -18,13 +20,30 @@ interface PostCardProps {
   post: Post
   onReact: () => void
   onComment?: () => void
+  onProfileClick?: () => void
 }
 
-export default function PostCard({ post, onReact, onComment }: PostCardProps) {
+export default function PostCard({ post, onReact, onComment, onProfileClick }: PostCardProps) {
+  const handleHeaderKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!onProfileClick) return
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault()
+      onProfileClick()
+    }
+  }
+
   return (
     <div className="bg-card rounded-2xl overflow-hidden">
       {/* Header */}
-      <div className="flex items-center gap-3 px-4 py-3">
+      <div
+        className={`flex items-center gap-3 px-4 py-3 transition-colors ${
+          onProfileClick ? "cursor-pointer hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" : ""
+        }`}
+        onClick={onProfileClick}
+        role={onProfileClick ? "button" : undefined}
+        tabIndex={onProfileClick ? 0 : undefined}
+        onKeyDown={handleHeaderKeyDown}
+      >
         <img
           src={post.avatar || "/placeholder.svg"}
           alt={post.username}
