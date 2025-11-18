@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useMemo } from "react"
-import { RefreshCw, Search, X, UserPlus, Check, Hash, User } from "lucide-react"
+import { RefreshCw, Search, X, UserPlus, Check } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { supabase } from "@/lib/supabase"
@@ -19,15 +19,12 @@ interface SearchResult {
   isFollowing: boolean
 }
 
-type SearchMode = "username" | "tag"
-
 export default function FeedTopBar({ onRefresh, isRefreshing }: FeedTopBarProps) {
   const [searchQuery, setSearchQuery] = useState("")
   const [searchResults, setSearchResults] = useState<SearchResult[]>([])
   const [isSearching, setIsSearching] = useState(false)
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
   const [followingIds, setFollowingIds] = useState<Set<string>>(new Set())
-  const [searchMode, setSearchMode] = useState<SearchMode>("username")
 
   // Convert Set to stable string for dependency array
   const followingIdsString = useMemo(
@@ -69,20 +66,12 @@ export default function FeedTopBar({ onRefresh, isRefreshing }: FeedTopBarProps)
         const { data: { user } } = await supabase.auth.getUser()
         if (!user) return
 
-        let query = supabase
+        const { data: profiles, error } = await supabase
           .from('profiles')
           .select('userId, username, displayName, avatarUrl')
           .neq('userId', user.id) // Exclude current user
-
-        // Search by username or displayName (tag) based on mode
-        if (searchMode === "username") {
-          query = query.ilike('username', `%${searchQuery}%`)
-        } else {
-          // Search by displayName (tag-like search)
-          query = query.ilike('displayName', `%${searchQuery}%`)
-        }
-
-        const { data: profiles, error } = await query.limit(10)
+          .ilike('username', `%${searchQuery}%`)
+          .limit(10)
 
         if (error) {
           console.error('Error searching users:', error)
@@ -110,7 +99,7 @@ export default function FeedTopBar({ onRefresh, isRefreshing }: FeedTopBarProps)
     // Debounce search
     const timeoutId = setTimeout(searchUsers, 300)
     return () => clearTimeout(timeoutId)
-  }, [searchQuery, searchMode, followingIdsString])
+  }, [searchQuery, followingIdsString])
 
   const handleFollow = async (userId: string) => {
     if (!currentUserId) return
@@ -193,38 +182,11 @@ export default function FeedTopBar({ onRefresh, isRefreshing }: FeedTopBarProps)
 
       {/* Search Section */}
       <div className="px-4 pb-4">
-        <div className="flex items-center gap-2 mb-2">
-          <label className="text-xs text-muted-foreground">Search by:</label>
-          <div className="flex gap-1 bg-secondary rounded-xl p-1">
-            <button
-              onClick={() => setSearchMode("username")}
-              className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors flex items-center gap-1 ${
-                searchMode === "username"
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <User size={12} />
-              Username
-            </button>
-            <button
-              onClick={() => setSearchMode("tag")}
-              className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors flex items-center gap-1 ${
-                searchMode === "tag"
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Hash size={12} />
-              Tag
-            </button>
-          </div>
-        </div>
         <div className="relative">
           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground" size={18} />
           <Input
             type="text"
-            placeholder={searchMode === "username" ? "Search username..." : "Search by tag/name..."}
+            placeholder="Search username..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-10 pr-10 h-10 rounded-2xl bg-secondary border-border"

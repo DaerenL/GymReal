@@ -1,10 +1,12 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect, useCallback } from "react"
+import { formatDistanceToNow } from "date-fns"
 import { Button } from "@/components/ui/button"
 import FeedTopBar from "@/components/feed-top-bar"
 import PostCard from "@/components/post-card"
 import BottomNav from "@/components/bottom-nav"
+import { supabase } from "@/lib/supabase"
 
 interface Post {
   id: string
@@ -25,50 +27,105 @@ interface FeedScreenProps {
   onNavigate?: (tab: string) => void
 }
 
-const mockPosts: Post[] = [
-  {
-    id: "1",
-    avatar: "/user-avatar-1.png",
-    username: "alex.motion",
-    time: "2m ago",
-    image: "/athletic-action-shot-running.jpg",
-    caption: "Morning run hit different today 💨",
-    reactions: 124,
-    comments: 23,
-    userReacted: false,
-  },
-  {
-    id: "2",
-    avatar: "/diverse-user-avatar-set-2.png",
-    username: "fitness_journey",
-    time: "45m ago",
-    image: "/gym-workout-weights.jpg",
-    caption: "New PR today! Feeling stronger every day 🔥",
-    reactions: 287,
-    comments: 56,
-    userReacted: false,
-  },
-  {
-    id: "3",
-    avatar: "/diverse-user-avatars-3.png",
-    username: "living_real",
-    time: "1h ago",
-    image: "/nature-outdoor-adventure.jpg",
-    caption: "Nothing beats fresh air and clear skies",
-    reactions: 98,
-    comments: 12,
-    userReacted: false,
-  },
-]
-
 export default function FeedScreen({
   hasPostedToday = false,
   onNavigateToCapture,
   onNavigateToComments,
   onNavigate,
 }: FeedScreenProps) {
-  const [posts, setPosts] = useState<Post[]>(mockPosts)
+  const [posts, setPosts] = useState<Post[]>([])
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [isLoadingFeed, setIsLoadingFeed] = useState(false)
+  const [feedError, setFeedError] = useState<string | null>(null)
+  const lockedPlaceholders = [1, 2, 3]
+
+  const loadFeed = useCallback(async () => {
+    try {
+      setFeedError(null)
+      setIsLoadingFeed(true)
+
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) {
+        setPosts([])
+        return
+      }
+
+      const { data: follows, error: followsError } = await supabase
+        .from('follows')
+        .select('followingId')
+        .eq('followerId', user.id)
+
+      if (followsError) {
+        throw followsError
+      }
+
+      const followingIds = follows?.map((row) => row.followingId) ?? []
+
+      if (followingIds.length === 0) {
+        setPosts([])
+        return
+      }
+
+      const today = new Date().toISOString().split("T")[0]
+
+      const { data: feedData, error: feedError } = await supabase
+        .from('posts')
+        .select(`
+          postId,
+          caption,
+          createdAt,
+          postDate,
+          userId,
+          profiles (
+            username,
+            avatarUrl
+          ),
+          post_media (
+            publicUrl
+          ),
+          likes(count),
+          comments(count)
+        `)
+        .in('userId', followingIds)
+        .eq('postDate', today)
+        .order('createdAt', { ascending: false })
+
+      if (feedError) {
+        throw feedError
+      }
+
+      const transformed: Post[] =
+        feedData?.map((post: any) => {
+          const avatarUrl = post.profiles?.avatarUrl || "/placeholder.svg"
+          const username = post.profiles?.username || "user"
+          const imageUrl = post.post_media?.[0]?.publicUrl || "/placeholder.svg"
+          const createdAt = post.createdAt ? new Date(post.createdAt) : new Date()
+
+          const likesCount = Array.isArray(post.likes) && post.likes.length > 0 ? post.likes[0]?.count ?? 0 : 0
+          const commentsCount =
+            Array.isArray(post.comments) && post.comments.length > 0 ? post.comments[0]?.count ?? 0 : 0
+
+          return {
+            id: post.postId?.toString() ?? `${post.userId}-${post.postDate}`,
+            avatar: avatarUrl,
+            username,
+            time: formatDistanceToNow(createdAt, { addSuffix: true }),
+            image: imageUrl,
+            caption: post.caption || "",
+            reactions: likesCount,
+            comments: commentsCount,
+            userReacted: false,
+          }
+        }) ?? []
+
+      setPosts(transformed)
+    } catch (error) {
+      console.error('Error loading feed:', error)
+      setFeedError("Couldn't load your friends' posts. Pull to refresh.")
+    } finally {
+      setIsLoadingFeed(false)
+    }
+  }, [])
 
   const toggleReaction = (postId: string) => {
     setPosts(
@@ -86,9 +143,17 @@ export default function FeedScreen({
 
   const handleRefresh = async () => {
     setIsRefreshing(true)
-    await new Promise((resolve) => setTimeout(resolve, 1200))
+    await loadFeed()
     setIsRefreshing(false)
   }
+
+  useEffect(() => {
+    if (hasPostedToday) {
+      loadFeed()
+    } else {
+      setPosts([])
+    }
+  }, [hasPostedToday, loadFeed])
 
   if (!hasPostedToday) {
     return (
@@ -98,8 +163,8 @@ export default function FeedScreen({
         <main className="flex-1 relative overflow-hidden flex items-center justify-center px-6">
           {/* Blurred background posts grid */}
           <div className="absolute inset-0 grid grid-cols-1 gap-4 p-4 opacity-20 blur-md pointer-events-none">
-            {mockPosts.map((post) => (
-              <div key={post.id} className="aspect-square bg-secondary rounded-2xl" />
+            {lockedPlaceholders.map((placeholder) => (
+              <div key={placeholder} className="aspect-square bg-secondary rounded-2xl" />
             ))}
           </div>
 
@@ -136,14 +201,31 @@ export default function FeedScreen({
       {/* Feed content */}
       <main className="flex-1 overflow-y-auto px-4 pt-4 pb-8 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
         <div className="space-y-4">
-          {posts.map((post) => (
-            <PostCard
-              key={post.id}
-              post={post}
-              onReact={() => toggleReaction(post.id)}
-              onComment={() => onNavigateToComments?.(post)}
-            />
-          ))}
+          {feedError && (
+            <div className="text-center text-sm text-destructive bg-destructive/10 border border-destructive/30 rounded-2xl py-3 px-4">
+              {feedError}
+            </div>
+          )}
+          {isLoadingFeed && posts.length === 0 ? (
+            <div className="space-y-4">
+              {[1, 2].map((skeleton) => (
+                <div key={skeleton} className="bg-card rounded-2xl h-72 animate-pulse" />
+              ))}
+            </div>
+          ) : posts.length === 0 ? (
+            <div className="text-center text-muted-foreground py-10 text-sm">
+              None of the people you follow have posted today yet. Check back soon!
+            </div>
+          ) : (
+            posts.map((post) => (
+              <PostCard
+                key={post.id}
+                post={post}
+                onReact={() => toggleReaction(post.id)}
+                onComment={() => onNavigateToComments?.(post)}
+              />
+            ))
+          )}
         </div>
       </main>
 

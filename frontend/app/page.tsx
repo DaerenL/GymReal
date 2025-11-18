@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
 import LoginForm from "@/components/login-form"
 import RegisterForm from "@/components/register-form"
 import FeedScreen from "@/components/feed-screen"
@@ -28,6 +28,40 @@ export default function Page() {
   const [selectedPost, setSelectedPost] = useState<Post | null>(null)
   const [isCheckingSession, setIsCheckingSession] = useState(true)
 
+  const refreshHasPostedToday = useCallback(
+    async (explicitUserId?: string) => {
+      try {
+        let userId = explicitUserId
+        if (!userId) {
+          const { data: { user } } = await supabase.auth.getUser()
+          userId = user?.id
+        }
+
+        if (!userId) {
+          setHasPostedToday(false)
+          return
+        }
+
+        const today = new Date().toISOString().split("T")[0]
+        const { count, error } = await supabase
+          .from('posts')
+          .select('postId', { count: 'exact', head: true })
+          .eq('userId', userId)
+          .eq('postDate', today)
+
+        if (error) {
+          console.error('Error checking today post:', error)
+          return
+        }
+
+        setHasPostedToday((count ?? 0) > 0)
+      } catch (err) {
+        console.error('Error refreshing posted today state:', err)
+      }
+    },
+    []
+  )
+
   // Check for existing session on mount
   useEffect(() => {
     async function checkSession() {
@@ -46,6 +80,7 @@ export default function Page() {
           
           // Prefetch user profile data in the background for faster loading
           prefetchUserData(session.user.id)
+          refreshHasPostedToday(session.user.id)
         } else {
           console.log('No existing session found')
         }
@@ -66,6 +101,7 @@ export default function Page() {
         setCurrentScreen("feed")
         // Prefetch user data when signing in
         prefetchUserData(session.user.id)
+        refreshHasPostedToday(session.user.id)
       } else if (event === 'SIGNED_OUT') {
         // Clear cache on logout
         if (session?.user?.id) {
@@ -84,6 +120,7 @@ export default function Page() {
 
   const handleLoginSuccess = () => {
     setCurrentScreen("feed")
+    refreshHasPostedToday()
   }
 
   const handleNavigateTo = (screen: Screen, post?: Post) => {
@@ -125,6 +162,12 @@ export default function Page() {
   const handleConfirmationComplete = () => {
     setCurrentScreen("feed")
   }
+
+  useEffect(() => {
+    if (currentScreen === "feed") {
+      refreshHasPostedToday()
+    }
+  }, [currentScreen, refreshHasPostedToday])
 
   // Prefetch user data in the background
   async function prefetchUserData(userId: string) {
