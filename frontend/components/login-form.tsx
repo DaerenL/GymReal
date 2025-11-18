@@ -93,8 +93,8 @@ export default function LoginForm({ onLoginSuccess, onNavigateToRegister, onNavi
       <div className="flex-1 flex flex-col items-center justify-center px-6 py-8">
         {/* Logo Section */}
         <div className="mb-12 mt-8">
-          <div className="w-16 h-16 bg-accent rounded-2xl flex items-center justify-center shadow-lg">
-            <div className="text-2xl font-bold text-accent-foreground">●</div>
+          <div className="w-16 h-16 bg-accent rounded-3xl flex items-center justify-center shadow-lg">
+            <div className="text-2xl font-bold text-black">●</div>
           </div>
         </div>
 

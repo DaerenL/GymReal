@@ -21,6 +21,7 @@ interface Post {
   username: string
   image: string
   caption: string
+  time?: string
 }
 
 interface CommentsScreenProps {
@@ -191,12 +192,17 @@ export default function CommentsScreen({ post, onBack }: CommentsScreenProps) {
           />
           <div className="flex-1">
             <p className="text-sm font-bold text-foreground">{post.username}</p>
-            <p className="text-sm text-foreground mt-1 text-balance">{post.caption}</p>
+            {post.time && (
+              <p className="text-xs text-muted-foreground mt-1">{post.time}</p>
+            )}
           </div>
         </div>
         <div className="mt-3 w-full aspect-video bg-secondary rounded-2xl overflow-hidden">
           <img src={post.image || "/placeholder.svg"} alt={post.caption} className="w-full h-full object-cover" />
         </div>
+        {post.caption && (
+          <p className="text-sm text-foreground mt-3 text-balance">{post.caption}</p>
+        )}
       </div>
 
       {/* Comments List */}

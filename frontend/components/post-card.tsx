@@ -14,6 +14,7 @@ interface Post {
   reactions: number
   comments: number
   userReacted: boolean
+  locationName?: string | null
 }
 
 interface PostCardProps {
@@ -56,8 +57,14 @@ export default function PostCard({ post, onReact, onComment, onProfileClick }: P
       </div>
 
       {/* Image - Full bleed */}
-      <div className="w-full aspect-square bg-secondary overflow-hidden">
+      <div className="w-full aspect-square bg-secondary overflow-hidden relative">
         <img src={post.image || "/placeholder.svg"} alt={post.caption} className="w-full h-full object-cover" />
+        {/* Location badge - top right */}
+        {post.locationName && (
+          <div className="absolute top-3 right-3 bg-black/60 backdrop-blur-sm rounded-full px-3 py-1.5">
+            <p className="text-white text-xs font-medium truncate max-w-[120px]">{post.locationName}</p>
+          </div>
+        )}
       </div>
 
       {/* Caption */}

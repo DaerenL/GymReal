@@ -444,10 +444,10 @@ export default function EditProfileScreen({ onBack, onProfileUpdated }: EditProf
             onChange={(e) => setBio(e.target.value)}
             disabled={saving}
             className="min-h-24 rounded-2xl bg-secondary text-foreground placeholder:text-muted-foreground border-0 focus:ring-2 focus:ring-accent resize-none"
-            maxLength={150}
+            maxLength={50}
           />
           <p className="text-xs text-muted-foreground mt-1">
-            {bio.length}/150 characters
+            {bio.length}/50 characters
           </p>
         </div>
 

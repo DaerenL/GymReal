@@ -301,7 +301,11 @@ export default function RegisterForm({ onRegisterSuccess, onBackToLogin }: Regis
               onChange={(e) => setBio(e.target.value)}
               disabled={isLoading}
               className="min-h-[100px] rounded-2xl bg-secondary text-foreground placeholder:text-muted-foreground border-0 focus:ring-2 focus:ring-accent resize-none"
+              maxLength={50}
             />
+            <p className="text-xs text-muted-foreground">
+              {bio.length}/50 characters
+            </p>
           </div>
 
           {/* Submit Button */}
