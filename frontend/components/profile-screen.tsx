@@ -33,6 +33,7 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
     avatar: string
     displayName: string
     username: string
+    bio?: string | null
     streak: number
     postsThisWeek: number
     friends: number
@@ -65,6 +66,7 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
             avatar: avatarUrl || "/user-avatar-1.png",
             displayName: cachedProfile.displayName || cachedProfile.displayname || cachedProfile.username || "User",
             username: `@${cachedProfile.username}`,
+            bio: cachedProfile.bio || null,
             streak: cachedStreak?.currentStreak || cachedStreak?.currentstreak || 0,
             postsThisWeek: cachedProfile.postsThisWeek || 0,
             friends: 0,
@@ -174,6 +176,7 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
             avatar: avatarUrl || "/user-avatar-1.png",
             displayName: profile.displayName || profile.displayname || profile.username || "User",
             username: `@${profile.username}`,
+            bio: profile.bio || null,
             streak: streak?.currentStreak || streak?.currentstreak || 0,
             postsThisWeek: postsThisWeek,
             friends: 0, // TODO: Calculate from follows
@@ -278,8 +281,13 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
                   }}
                 />
                 <div>
-                  <h1 className="text-xl font-bold text-foreground">{user.displayName}</h1>
-                  <p className="text-sm text-muted-foreground">{user.username}</p>
+                  <div className="flex items-center gap-2">
+                    <h1 className="text-xl font-bold text-foreground">{user.displayName}</h1>
+                    <p className="text-sm text-muted-foreground">{user.username}</p>
+                  </div>
+                  {user.bio && (
+                    <p className="text-sm text-muted-foreground mt-1">{user.bio}</p>
+                  )}
                 </div>
               </div>
               {/* Stats Section */}
