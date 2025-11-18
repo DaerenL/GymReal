@@ -21,6 +21,7 @@ type Screen = "login" | "register" | "forgotPassword" | "resetPassword" | "feed"
 
 interface Post {
   id: string
+  postId?: number
   avatar: string
   username: string
   image: string

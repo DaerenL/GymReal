@@ -1,8 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { ArrowLeft, Send, Loader2 } from "lucide-react"
+import { formatDistanceToNow } from "date-fns"
 import { Input } from "@/components/ui/input"
+import { supabase } from "@/lib/supabase"
 
 interface Comment {
   id: string
@@ -14,6 +16,7 @@ interface Comment {
 
 interface Post {
   id: string
+  postId?: number
   avatar: string
   username: string
   image: string
@@ -25,52 +28,147 @@ interface CommentsScreenProps {
   onBack: () => void
 }
 
-const mockComments: Comment[] = [
-  {
-    id: "1",
-    avatar: "/user-avatar-1.png",
-    username: "jordan.fit",
-    text: "This is insane! Great work today 🔥",
-    time: "5m ago",
-  },
-  {
-    id: "2",
-    avatar: "/diverse-user-avatar-set-2.png",
-    username: "active_lifestyle",
-    text: "Love the energy! Keep crushing it 💪",
-    time: "12m ago",
-  },
-  {
-    id: "3",
-    avatar: "/diverse-user-avatars-3.png",
-    username: "morning_runs",
-    text: "Motivation goals right here",
-    time: "28m ago",
-  },
-]
-
 export default function CommentsScreen({ post, onBack }: CommentsScreenProps) {
-  const [comments, setComments] = useState<Comment[]>(mockComments)
+  const [comments, setComments] = useState<Comment[]>([])
   const [newComment, setNewComment] = useState("")
   const [isPosting, setIsPosting] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
+  const [currentUserAvatar, setCurrentUserAvatar] = useState<string>("/placeholder.svg")
+  const [currentUsername, setCurrentUsername] = useState<string>("you")
 
-  const handlePostComment = async () => {
-    if (!newComment.trim()) return
+  // Load comments and current user avatar
+  useEffect(() => {
+    const loadComments = async () => {
+      if (!post.postId) {
+        setIsLoading(false)
+        return
+      }
 
-    setIsPosting(true)
-    await new Promise((resolve) => setTimeout(resolve, 800))
+      try {
+        setIsLoading(true)
 
-    const comment: Comment = {
-      id: String(comments.length + 1),
-      avatar: "/user-avatar-1.png",
-      username: "you",
-      text: newComment,
-      time: "now",
+        // Get current user info
+        const { data: { user } } = await supabase.auth.getUser()
+        if (user) {
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('avatarUrl, username')
+            .eq('userId', user.id)
+            .single()
+          
+          if (profile) {
+            if (profile.avatarUrl) {
+              setCurrentUserAvatar(profile.avatarUrl)
+            }
+            if (profile.username) {
+              setCurrentUsername(profile.username)
+            }
+          }
+        }
+
+        // Fetch comments with user profiles
+        const { data: commentsData, error } = await supabase
+          .from('comments')
+          .select(`
+            commentId,
+            content,
+            createdAt,
+            userId,
+            profiles (
+              username,
+              avatarUrl
+            )
+          `)
+          .eq('postId', post.postId)
+          .order('createdAt', { ascending: true })
+
+        if (error) {
+          console.error('Error loading comments:', error)
+          return
+        }
+
+        const transformedComments: Comment[] = (commentsData || []).map((comment: any) => {
+          const createdAt = comment.createdAt ? new Date(comment.createdAt) : new Date()
+          const avatarUrl = comment.profiles?.avatarUrl || "/placeholder.svg"
+          const username = comment.profiles?.username || "user"
+
+          return {
+            id: comment.commentId.toString(),
+            avatar: avatarUrl,
+            username,
+            text: comment.content,
+            time: formatDistanceToNow(createdAt, { addSuffix: true }),
+          }
+        })
+
+        setComments(transformedComments)
+      } catch (error) {
+        console.error('Error loading comments:', error)
+      } finally {
+        setIsLoading(false)
+      }
     }
 
-    setComments([comment, ...comments])
-    setNewComment("")
-    setIsPosting(false)
+    loadComments()
+  }, [post.postId])
+
+  const handlePostComment = async () => {
+    if (!newComment.trim() || !post.postId) return
+
+    setIsPosting(true)
+    try {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) {
+        console.error('User not authenticated')
+        setIsPosting(false)
+        return
+      }
+
+      // Insert comment into database
+      const { data: newCommentData, error } = await supabase
+        .from('comments')
+        .insert({
+          postId: post.postId,
+          userId: user.id,
+          content: newComment.trim(),
+        })
+        .select(`
+          commentId,
+          content,
+          createdAt,
+          userId,
+          profiles (
+            username,
+            avatarUrl
+          )
+        `)
+        .single()
+
+      if (error) {
+        console.error('Error posting comment:', error)
+        throw error
+      }
+
+      // Transform and add to comments list
+      const createdAt = newCommentData.createdAt ? new Date(newCommentData.createdAt) : new Date()
+      const avatarUrl = newCommentData.profiles?.avatarUrl || currentUserAvatar
+      const username = newCommentData.profiles?.username || currentUsername
+
+      const comment: Comment = {
+        id: newCommentData.commentId.toString(),
+        avatar: avatarUrl,
+        username,
+        text: newCommentData.content,
+        time: formatDistanceToNow(createdAt, { addSuffix: true }),
+      }
+
+      setComments([...comments, comment])
+      setNewComment("")
+    } catch (error) {
+      console.error('Error posting comment:', error)
+    } finally {
+      setIsPosting(false)
+    }
   }
 
   return (
@@ -103,32 +201,42 @@ export default function CommentsScreen({ post, onBack }: CommentsScreenProps) {
 
       {/* Comments List */}
       <div className="flex-1 overflow-y-auto">
-        <div className="divide-y divide-border">
-          {comments.map((comment) => (
-            <div key={comment.id} className="px-4 py-4">
-              <div className="flex gap-3">
-                <img
-                  src={comment.avatar || "/placeholder.svg"}
-                  alt={comment.username}
-                  className="w-10 h-10 rounded-full bg-secondary flex-shrink-0"
-                />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-baseline gap-2">
-                    <p className="text-sm font-bold text-foreground">{comment.username}</p>
-                    <p className="text-xs text-muted-foreground">{comment.time}</p>
+        {isLoading ? (
+          <div className="flex items-center justify-center h-full">
+            <Loader2 size={24} className="animate-spin text-muted-foreground" />
+          </div>
+        ) : comments.length === 0 ? (
+          <div className="flex items-center justify-center h-full">
+            <p className="text-sm text-muted-foreground">No comments yet. Be the first to comment!</p>
+          </div>
+        ) : (
+          <div className="divide-y divide-border">
+            {comments.map((comment) => (
+              <div key={comment.id} className="px-4 py-4">
+                <div className="flex gap-3">
+                  <img
+                    src={comment.avatar || "/placeholder.svg"}
+                    alt={comment.username}
+                    className="w-10 h-10 rounded-full bg-secondary flex-shrink-0"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-baseline gap-2">
+                      <p className="text-sm font-bold text-foreground">{comment.username}</p>
+                      <p className="text-xs text-muted-foreground">{comment.time}</p>
+                    </div>
+                    <p className="text-sm text-foreground mt-1 text-balance">{comment.text}</p>
                   </div>
-                  <p className="text-sm text-foreground mt-1 text-balance">{comment.text}</p>
                 </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Comment Input */}
       <div className="border-t border-border px-4 py-4 pb-safe bg-card">
         <div className="flex gap-2">
-          <img src="/user-avatar-1.png" alt="You" className="w-10 h-10 rounded-full bg-secondary flex-shrink-0" />
+          <img src={currentUserAvatar} alt="You" className="w-10 h-10 rounded-full bg-secondary flex-shrink-0" />
           <div className="flex-1 flex gap-2">
             <Input
               placeholder="Add a comment..."
