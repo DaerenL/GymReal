@@ -1,7 +1,7 @@
 "use client"
 
 import type { KeyboardEvent } from "react"
-import { Heart, MessageCircle } from "lucide-react"
+import { Heart, MessageCircle, MapPin } from "lucide-react"
 
 interface Post {
   id: string
@@ -61,8 +61,9 @@ export default function PostCard({ post, onReact, onComment, onProfileClick }: P
         <img src={post.image || "/placeholder.svg"} alt={post.caption} className="w-full h-full object-cover" />
         {/* Location badge - top right */}
         {post.locationName && (
-          <div className="absolute top-3 right-3 bg-black/60 backdrop-blur-sm rounded-full px-3 py-1.5">
-            <p className="text-white text-xs font-medium truncate max-w-[120px]">{post.locationName}</p>
+          <div className="absolute top-3 right-3 bg-black/70 backdrop-blur-sm rounded-full px-3 py-1.5 flex items-center gap-1.5 max-w-[160px]">
+            <MapPin size={14} className="text-accent" />
+            <p className="text-white text-xs font-semibold truncate">{post.locationName}</p>
           </div>
         )}
       </div>

@@ -147,45 +147,20 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
 
   const getLocationName = async (latitude: number, longitude: number): Promise<string | null> => {
     try {
-      // Use a reverse geocoding service (OpenStreetMap Nominatim API - free, no API key needed)
       const response = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,
-        {
-          headers: {
-            'User-Agent': 'GymReal/1.0' // Required by Nominatim
-          }
-        }
+        `/api/reverse-geocode?lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}`,
+        { cache: "no-store" },
       )
-      
+
       if (!response.ok) {
-        return null
+        return `(${latitude.toFixed(3)}, ${longitude.toFixed(3)})`
       }
-      
+
       const data = await response.json()
-      
-      // Extract location name from address
-      if (data.address) {
-        // Try to get a meaningful location name
-        const address = data.address
-        if (address.venue || address.building || address.shop) {
-          return address.venue || address.building || address.shop
-        } else if (address.road && address.city) {
-          return `${address.road}, ${address.city}`
-        } else if (address.city) {
-          return address.city
-        } else if (address.town) {
-          return address.town
-        } else if (address.village) {
-          return address.village
-        } else if (address.county) {
-          return address.county
-        }
-      }
-      
-      return null
+      return data.name || `(${latitude.toFixed(3)}, ${longitude.toFixed(3)})`
     } catch (error) {
-      console.error('Error getting location name:', error)
-      return null
+      console.error("Error fetching location name:", error)
+      return `(${latitude.toFixed(3)}, ${longitude.toFixed(3)})`
     }
   }
 
