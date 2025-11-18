@@ -1,14 +1,17 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import LoginForm from "@/components/login-form"
+import RegisterForm from "@/components/register-form"
 import FeedScreen from "@/components/feed-screen"
 import CaptureScreen from "@/components/capture-screen"
 import CommentsScreen from "@/components/comments-screen"
 import ProfileScreen from "@/components/profile-screen"
 import PostConfirmationScreen from "@/components/post-confirmation-screen"
+import { supabase } from "@/lib/supabase"
+import { cache } from "@/lib/cache"
 
-type Screen = "login" | "feed" | "capture" | "comments" | "profile" | "confirmation"
+type Screen = "login" | "register" | "feed" | "capture" | "comments" | "profile" | "confirmation"
 
 interface Post {
   id: string
@@ -22,6 +25,61 @@ export default function Page() {
   const [currentScreen, setCurrentScreen] = useState<Screen>("login")
   const [hasPostedToday, setHasPostedToday] = useState(false)
   const [selectedPost, setSelectedPost] = useState<Post | null>(null)
+  const [isCheckingSession, setIsCheckingSession] = useState(true)
+
+  // Check for existing session on mount
+  useEffect(() => {
+    async function checkSession() {
+      try {
+        const { data: { session }, error } = await supabase.auth.getSession()
+        
+        if (error) {
+          console.error('Error checking session:', error)
+          setIsCheckingSession(false)
+          return
+        }
+
+        if (session?.user) {
+          console.log('Existing session found, auto-logging in')
+          setCurrentScreen("feed")
+          
+          // Prefetch user profile data in the background for faster loading
+          prefetchUserData(session.user.id)
+        } else {
+          console.log('No existing session found')
+        }
+      } catch (err) {
+        console.error('Error checking session:', err)
+      } finally {
+        setIsCheckingSession(false)
+      }
+    }
+
+    checkSession()
+
+    // Listen for auth state changes (login/logout)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      console.log('Auth state changed:', event, session ? 'session exists' : 'no session')
+      
+      if (event === 'SIGNED_IN' && session?.user) {
+        setCurrentScreen("feed")
+        // Prefetch user data when signing in
+        prefetchUserData(session.user.id)
+      } else if (event === 'SIGNED_OUT') {
+        // Clear cache on logout
+        if (session?.user?.id) {
+          cache.clearAll(session.user.id)
+        }
+        setCurrentScreen("login")
+        setHasPostedToday(false)
+        setSelectedPost(null)
+      }
+    })
+
+    return () => {
+      subscription.unsubscribe()
+    }
+  }, [])
 
   const handleLoginSuccess = () => {
     setCurrentScreen("feed")
@@ -49,7 +107,15 @@ export default function Page() {
     }
   }
 
-  const handleLogOut = () => {
+  const handleLogOut = async () => {
+    // Get user ID before signing out to clear cache
+    const { data: { user } } = await supabase.auth.getUser()
+    if (user?.id) {
+      cache.clearAll(user.id)
+    }
+    
+    // Sign out from Supabase
+    await supabase.auth.signOut()
     setCurrentScreen("login")
     setHasPostedToday(false)
     setSelectedPost(null)
@@ -59,8 +125,60 @@ export default function Page() {
     setCurrentScreen("feed")
   }
 
+  // Prefetch user data in the background
+  async function prefetchUserData(userId: string) {
+    try {
+      // Only prefetch if not already cached
+      const cachedProfile = cache.getProfile(userId)
+      if (cachedProfile) {
+        return // Already cached, skip prefetch
+      }
+
+      // Fetch profile and streak in parallel
+      const [profileResult, streakResult] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('*')
+          .eq('userId', userId)
+          .single(),
+        supabase
+          .from('streaks')
+          .select('*')
+          .eq('userId', userId)
+          .single()
+      ])
+
+      if (profileResult.data) {
+        cache.setProfile(userId, profileResult.data)
+      }
+      if (streakResult.data) {
+        cache.setStreak(userId, streakResult.data)
+      }
+    } catch (error) {
+      console.warn('Prefetch failed:', error)
+      // Silently fail - this is just optimization
+    }
+  }
+
+  // Show loading state while checking session
+  if (isCheckingSession) {
+    return (
+      <div className="min-h-screen w-full max-w-[390px] mx-auto bg-background flex items-center justify-center px-6">
+        <div className="w-full max-w-xs space-y-4">
+          <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+            <div className="absolute h-full w-1/3 animate-loading bg-accent rounded-full" />
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   if (currentScreen === "login") {
-    return <LoginForm onLoginSuccess={handleLoginSuccess} />
+    return <LoginForm onLoginSuccess={handleLoginSuccess} onNavigateToRegister={() => setCurrentScreen("register")} />
+  }
+
+  if (currentScreen === "register") {
+    return <RegisterForm onRegisterSuccess={handleLoginSuccess} onBackToLogin={() => setCurrentScreen("login")} />
   }
 
   if (currentScreen === "capture") {

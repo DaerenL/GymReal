@@ -6,17 +6,19 @@ import { useState } from "react"
 import { Loader2, Eye, EyeOff } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { supabase } from "@/lib/supabase"
+import { api } from "@/lib/api"
 
 interface LoginFormProps {
   onLoginSuccess: () => void
+  onNavigateToRegister?: () => void
 }
 
-export default function LoginForm({ onLoginSuccess }: LoginFormProps) {
+export default function LoginForm({ onLoginSuccess, onNavigateToRegister }: LoginFormProps) {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-  const [isSignUp, setIsSignUp] = useState(false)
   const [error, setError] = useState("")
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -24,15 +26,63 @@ export default function LoginForm({ onLoginSuccess }: LoginFormProps) {
     setError("")
     setIsLoading(true)
 
-    // Simulate API call
-    await new Promise((resolve) => setTimeout(resolve, 1500))
+    try {
+      if (!email || !password) {
+        setError("Please fill in all fields")
+        setIsLoading(false)
+        return
+      }
 
-    if (email && password) {
-      setIsLoading(false)
+      // Sign in existing user via backend API
+      const result = await api.signIn(email, password)
+
+      if (!result.success || !result.data) {
+        setError(result.error || "Invalid email or password")
+        setIsLoading(false)
+        return
+      }
+
+      // Backend returns session tokens, set them in Supabase client
+      const { session } = result.data
+      if (session) {
+        const { error: sessionError } = await supabase.auth.setSession({
+          access_token: session.access_token,
+          refresh_token: session.refresh_token
+        })
+
+        if (sessionError) {
+          // Fallback: try direct Supabase sign in
+          const { error: directSignInError } = await supabase.auth.signInWithPassword({
+            email,
+            password
+          })
+
+          if (directSignInError) {
+            setError(directSignInError.message || "Failed to sign in")
+            setIsLoading(false)
+            return
+          }
+        }
+      } else {
+        // Fallback: use Supabase directly if backend doesn't return session
+        const { error: signInError } = await supabase.auth.signInWithPassword({
+          email,
+          password
+        })
+
+        if (signInError) {
+          setError(signInError.message || "Invalid email or password")
+          setIsLoading(false)
+          return
+        }
+      }
+
+      // Successfully signed in
       onLoginSuccess()
-    } else {
-      setError("Please fill in all fields")
+    } catch (err) {
+      setError("An unexpected error occurred. Please try again.")
       setIsLoading(false)
+      console.error("Auth error:", err)
     }
   }
 
@@ -49,10 +99,10 @@ export default function LoginForm({ onLoginSuccess }: LoginFormProps) {
 
         {/* Heading */}
         <h1 className="text-4xl font-bold text-foreground mb-2 text-center text-balance">
-          {isSignUp ? "Create Account" : "Welcome Back"}
+          Welcome Back
         </h1>
         <p className="text-muted-foreground text-center mb-12 text-sm">
-          {isSignUp ? "Sign up to capture your reality" : "Sign in to continue"}
+          Sign in to continue
         </p>
 
         {/* Error Message */}
@@ -111,7 +161,24 @@ export default function LoginForm({ onLoginSuccess }: LoginFormProps) {
           <div className="flex justify-end pt-2">
             <button
               type="button"
-              onClick={() => {}}
+              onClick={async () => {
+                if (!email) {
+                  setError("Please enter your email address first")
+                  return
+                }
+                try {
+                  // Use backend API for password reset
+                  const result = await api.resetPassword(email)
+                  if (!result.success) {
+                    setError(result.error || "Failed to send reset email")
+                  } else {
+                    setError("")
+                    alert("Password reset email sent! Check your inbox.")
+                  }
+                } catch (err) {
+                  setError("Failed to send reset email")
+                }
+              }}
               className="text-xs text-accent hover:text-accent/80 transition-colors"
             >
               Forgot Password?
@@ -127,27 +194,26 @@ export default function LoginForm({ onLoginSuccess }: LoginFormProps) {
             {isLoading ? (
               <span className="flex items-center gap-2">
                 <Loader2 size={20} className="animate-spin" />
-                {isSignUp ? "Creating Account..." : "Signing In..."}
+                Signing In...
               </span>
             ) : (
-              <span>{isSignUp ? "Create Account" : "Sign In"}</span>
+              <span>Sign In</span>
             )}
           </Button>
         </form>
 
-        {/* Toggle between Sign In and Sign Up */}
+        {/* Navigate to Register */}
         <div className="mt-8 text-center">
           <p className="text-muted-foreground text-sm">
-            {isSignUp ? "Already have an account? " : "Don't have an account? "}
+            Don't have an account?{" "}
             <button
               type="button"
               onClick={() => {
-                setIsSignUp(!isSignUp)
-                setError("")
+                onNavigateToRegister?.()
               }}
               className="text-accent hover:text-accent/80 font-semibold transition-colors"
             >
-              {isSignUp ? "Sign In" : "Create Account"}
+              Create Account
             </button>
           </p>
         </div>
