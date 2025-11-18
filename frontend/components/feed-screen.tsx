@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase"
 
 interface Post {
   id: string
+  postId: number
   avatar: string
   username: string
   time: string
@@ -37,6 +38,7 @@ export default function FeedScreen({
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [isLoadingFeed, setIsLoadingFeed] = useState(false)
   const [feedError, setFeedError] = useState<string | null>(null)
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
   const lockedPlaceholders = [1, 2, 3]
 
   const loadFeed = useCallback(async () => {
@@ -49,6 +51,7 @@ export default function FeedScreen({
         setPosts([])
         return
       }
+      setCurrentUserId(user.id)
 
       const { data: follows, error: followsError } = await supabase
         .from('follows')
@@ -94,6 +97,24 @@ export default function FeedScreen({
         throw feedError
       }
 
+      const postIds: number[] =
+        feedData?.map((post: any) => post.postId).filter((id: number | null | undefined): id is number => !!id) ?? []
+
+      let likedSet = new Set<number>()
+      if (postIds.length > 0) {
+        const { data: likedRows, error: likedError } = await supabase
+          .from('likes')
+          .select('postId')
+          .eq('userId', user.id)
+          .in('postId', postIds)
+
+        if (likedError) {
+          console.error('Error checking liked posts:', likedError)
+        } else {
+          likedSet = new Set(likedRows?.map((row) => row.postId) ?? [])
+        }
+      }
+
       const transformed: Post[] =
         feedData?.map((post: any) => {
           const avatarUrl = post.profiles?.avatarUrl || "/placeholder.svg"
@@ -105,8 +126,11 @@ export default function FeedScreen({
           const commentsCount =
             Array.isArray(post.comments) && post.comments.length > 0 ? post.comments[0]?.count ?? 0 : 0
 
+          const postId = post.postId ?? 0
+
           return {
-            id: post.postId?.toString() ?? `${post.userId}-${post.postDate}`,
+            id: postId ? postId.toString() : `${post.userId}-${post.postDate}`,
+            postId,
             avatar: avatarUrl,
             username,
             time: formatDistanceToNow(createdAt, { addSuffix: true }),
@@ -114,7 +138,7 @@ export default function FeedScreen({
             caption: post.caption || "",
             reactions: likesCount,
             comments: commentsCount,
-            userReacted: false,
+            userReacted: likedSet.has(postId),
           }
         }) ?? []
 
@@ -127,18 +151,50 @@ export default function FeedScreen({
     }
   }, [])
 
-  const toggleReaction = (postId: string) => {
-    setPosts(
-      posts.map((post) =>
-        post.id === postId
-          ? {
-              ...post,
-              userReacted: !post.userReacted,
-              reactions: post.userReacted ? post.reactions - 1 : post.reactions + 1,
-            }
-          : post,
-      ),
-    )
+  const handleLikeToggle = async (post: Post) => {
+    if (!currentUserId || !post.postId) return
+
+    const optimisticUpdate = (liked: boolean) =>
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.postId === post.postId
+            ? {
+                ...p,
+                userReacted: liked,
+                reactions: Math.max(0, p.reactions + (liked ? 1 : -1)),
+              }
+            : p,
+        ),
+      )
+
+    const alreadyLiked = post.userReacted
+    const nextLiked = !alreadyLiked
+    optimisticUpdate(nextLiked)
+
+    try {
+      if (nextLiked) {
+        const { error } = await supabase.from('likes').insert({
+          postId: post.postId,
+          userId: currentUserId,
+        })
+        if (error) {
+          throw error
+        }
+      } else {
+        const { error } = await supabase
+          .from('likes')
+          .delete()
+          .eq('postId', post.postId)
+          .eq('userId', currentUserId)
+        if (error) {
+          throw error
+        }
+      }
+    } catch (error) {
+      console.error('Error toggling like:', error)
+      // revert
+      optimisticUpdate(alreadyLiked)
+    }
   }
 
   const handleRefresh = async () => {
@@ -223,7 +279,7 @@ export default function FeedScreen({
               <PostCard
                 key={post.id}
                 post={post}
-                onReact={() => toggleReaction(post.id)}
+                onReact={() => handleLikeToggle(post)}
                 onComment={() => onNavigateToComments?.(post)}
               />
             ))}
