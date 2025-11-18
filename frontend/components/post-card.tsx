@@ -57,7 +57,9 @@ export default function PostCard({ post, onReact, onComment }: PostCardProps) {
           aria-label={post.userReacted ? "Unlike" : "Like"}
         >
           <Heart size={20} fill={post.userReacted ? "currentColor" : "none"} />
-          <span className="text-sm font-semibold">{post.reactions}</span>
+          <span className="text-sm font-semibold inline-flex justify-center min-w-[28px] tabular-nums">
+            {post.reactions}
+          </span>
         </button>
 
         {/* Comment Button - Added onClick handler */}
@@ -67,7 +69,9 @@ export default function PostCard({ post, onReact, onComment }: PostCardProps) {
           aria-label="Comment"
         >
           <MessageCircle size={20} />
-          <span className="text-sm font-semibold">{post.comments}</span>
+          <span className="text-sm font-semibold inline-flex justify-center min-w-[28px] tabular-nums">
+            {post.comments}
+          </span>
         </button>
       </div>
     </div>
