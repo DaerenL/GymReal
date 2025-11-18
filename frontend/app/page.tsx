@@ -7,11 +7,12 @@ import FeedScreen from "@/components/feed-screen"
 import CaptureScreen from "@/components/capture-screen"
 import CommentsScreen from "@/components/comments-screen"
 import ProfileScreen from "@/components/profile-screen"
+import EditProfileScreen from "@/components/edit-profile-screen"
 import PostConfirmationScreen from "@/components/post-confirmation-screen"
 import { supabase } from "@/lib/supabase"
 import { cache } from "@/lib/cache"
 
-type Screen = "login" | "register" | "feed" | "capture" | "comments" | "profile" | "confirmation"
+type Screen = "login" | "register" | "feed" | "capture" | "comments" | "profile" | "editProfile" | "confirmation"
 
 interface Post {
   id: string
@@ -200,7 +201,25 @@ export default function Page() {
   }
 
   if (currentScreen === "profile") {
-    return <ProfileScreen onNavigate={handleNavigation} onLogOut={handleLogOut} />
+    return (
+      <ProfileScreen 
+        onNavigate={handleNavigation} 
+        onLogOut={handleLogOut}
+        onEditProfile={() => setCurrentScreen("editProfile")}
+      />
+    )
+  }
+
+  if (currentScreen === "editProfile") {
+    return (
+      <EditProfileScreen
+        onBack={() => setCurrentScreen("profile")}
+        onProfileUpdated={() => {
+          // Refresh profile data by navigating away and back
+          setCurrentScreen("profile")
+        }}
+      />
+    )
   }
 
   return (

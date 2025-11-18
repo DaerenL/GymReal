@@ -10,6 +10,7 @@ import { cache } from "@/lib/cache"
 interface ProfileScreenProps {
   onNavigate?: (tab: string) => void
   onLogOut?: () => void
+  onEditProfile?: () => void
 }
 
 interface UserPost {
@@ -28,7 +29,7 @@ interface PostDetail {
   userLiked: boolean
 }
 
-export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenProps) {
+export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile }: ProfileScreenProps) {
   const [user, setUser] = useState<{
     avatar: string
     displayName: string
@@ -328,6 +329,7 @@ export default function ProfileScreen({ onNavigate, onLogOut }: ProfileScreenPro
           {/* Action Buttons */}
           <section className="px-6 pt-4 flex gap-3 mb-4">
             <Button
+              onClick={onEditProfile}
               variant="outline"
               className="flex-1 h-12 rounded-2xl border-muted-foreground/30 hover:bg-secondary bg-transparent"
             >
