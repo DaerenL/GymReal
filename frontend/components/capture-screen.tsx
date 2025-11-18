@@ -203,32 +203,93 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
 
       const { data: streakData, error: streakError } = await supabase
         .from('streaks')
-        .select('currentStreak, longestStreak, lastPostDate')
+        .select('currentStreak, longestStreak')
         .eq('userId', userId)
         .maybeSingle()
 
-      let newCurrentStreak = 1
-      if (streakData?.lastPostDate) {
-        const lastPostDate = new Date(streakData.lastPostDate)
-        const diffHours = Math.abs(now.getTime() - lastPostDate.getTime()) / 36e5
-        if (diffHours <= 48) {
-          newCurrentStreak = (streakData.currentStreak ?? 0) + 1
+      if (streakError) {
+        console.error('Error fetching streak data:', streakError)
+      }
+
+      const { data: recentPosts, error: recentPostsError } = await supabase
+        .from('posts')
+        .select('postId, postDate, createdAt')
+        .eq('userId', userId)
+        .order('createdAt', { ascending: false })
+        .limit(90)
+
+      if (recentPostsError) {
+        console.error('Error loading recent posts for streak:', recentPostsError)
+        return
+      }
+
+      const uniqueDays: { createdAt: string; postDate: string }[] = []
+      const seenDates = new Set<string>()
+
+      ;(recentPosts ?? []).forEach((post) => {
+        const dateKey = post.postDate || (post.createdAt ? post.createdAt.split('T')[0] : null)
+        if (!dateKey || seenDates.has(dateKey)) return
+        uniqueDays.push({
+          postDate: dateKey,
+          createdAt: post.createdAt || `${dateKey}T00:00:00Z`,
+        })
+        seenDates.add(dateKey)
+      })
+
+      if (uniqueDays.length === 0) {
+        const { error: upsertError } = await supabase
+          .from('streaks')
+          .upsert(
+            {
+              userId,
+              currentStreak: 0,
+              longestStreak: streakData?.longestStreak ?? 0,
+              lastPostDate: null,
+              updatedAt: nowIso,
+            },
+            { onConflict: 'userId' },
+          )
+        if (upsertError) {
+          console.error('Error resetting streak:', upsertError)
+        }
+        return
+      }
+
+      const diffHours = (a: string, b: string) =>
+        Math.abs(new Date(a).getTime() - new Date(b).getTime()) / 36e5
+
+      let currentStreak = 1
+      for (let i = 1; i < uniqueDays.length; i++) {
+        if (diffHours(uniqueDays[i - 1].createdAt, uniqueDays[i].createdAt) <= 48) {
+          currentStreak += 1
         } else {
-          newCurrentStreak = 1
+          break
         }
       }
 
+      let longestComputed = uniqueDays.length > 0 ? 1 : 0
+      let temp = longestComputed
+      for (let i = 1; i < uniqueDays.length; i++) {
+        if (diffHours(uniqueDays[i - 1].createdAt, uniqueDays[i].createdAt) <= 48) {
+          temp += 1
+        } else {
+          temp = 1
+        }
+        longestComputed = Math.max(longestComputed, temp)
+      }
+
       const previousLongest = streakData?.longestStreak ?? 0
-      const newLongestStreak = Math.max(previousLongest, newCurrentStreak)
+      const finalLongest = Math.max(previousLongest, longestComputed)
+      const latestCreatedAt = uniqueDays[0].createdAt
 
       const { error: upsertError } = await supabase
         .from('streaks')
         .upsert(
           {
             userId,
-            currentStreak: newCurrentStreak,
-            longestStreak: newLongestStreak,
-            lastPostDate: nowIso,
+            currentStreak,
+            longestStreak: finalLongest,
+            lastPostDate: latestCreatedAt,
             updatedAt: nowIso,
           },
           { onConflict: 'userId' },
