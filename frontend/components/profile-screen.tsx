@@ -32,6 +32,7 @@ interface PostDetail {
   comments: number
   userLiked: boolean
   createdAt?: string
+  locationName?: string | null
 }
 
 interface Comment {
@@ -278,7 +279,7 @@ export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onV
           .eq('postId', post.postId),
         supabase
           .from('posts')
-          .select('createdAt')
+          .select('createdAt, locationName')
           .eq('postId', post.postId)
           .single()
       ])
@@ -306,7 +307,8 @@ export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onV
         likes,
         comments: commentsCount,
         userLiked,
-        createdAt: postData.data?.createdAt || undefined
+        createdAt: postData.data?.createdAt || undefined,
+        locationName: postData.data?.locationName || null
       })
     } catch (error) {
       console.error('Error fetching post details:', error)
@@ -655,12 +657,18 @@ export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onV
                   )}
                 </div>
               </div>
-              <div className="mt-3 w-full aspect-[3/4] bg-secondary overflow-hidden">
+              <div className="mt-3 w-full aspect-[3/4] bg-secondary overflow-hidden relative">
                 <img 
                   src={selectedPost.image || "/placeholder.svg"} 
                   alt={selectedPost.caption || "Post"} 
                   className="w-full h-full object-cover" 
                 />
+                {/* Location badge - top right */}
+                {selectedPost.locationName && (
+                  <div className="absolute top-3 right-3 bg-black/60 backdrop-blur-sm rounded-full px-3 py-1.5">
+                    <p className="text-white text-xs font-medium truncate max-w-[120px]">{selectedPost.locationName}</p>
+                  </div>
+                )}
               </div>
               {/* Caption */}
               {selectedPost.caption && (

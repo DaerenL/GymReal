@@ -20,6 +20,7 @@ interface Post {
   reactions: number
   comments: number
   userReacted: boolean
+  locationName?: string | null
 }
 
 interface FeedScreenProps {
@@ -80,6 +81,7 @@ export default function FeedScreen({
           createdAt,
           postDate,
           userId,
+          locationName,
           profiles (
             username,
             avatarUrl
@@ -141,6 +143,7 @@ export default function FeedScreen({
             reactions: likesCount,
             comments: commentsCount,
             userReacted: likedSet.has(postId),
+            locationName: post.locationName || null,
           }
         }) ?? []
 

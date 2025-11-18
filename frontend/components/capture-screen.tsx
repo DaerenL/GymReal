@@ -23,6 +23,7 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
   const [zoomLevel, setZoomLevel] = useState<number>(1)
   const [hasPostedToday, setHasPostedToday] = useState<boolean | null>(null)
   const [checkingPostStatus, setCheckingPostStatus] = useState(true)
+  const [location, setLocation] = useState<{ latitude: number; longitude: number; locationName: string | null } | null>(null)
   
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -144,7 +145,51 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
     }
   }
 
-  const handleTakePhoto = () => {
+  const getLocationName = async (latitude: number, longitude: number): Promise<string | null> => {
+    try {
+      // Use a reverse geocoding service (OpenStreetMap Nominatim API - free, no API key needed)
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,
+        {
+          headers: {
+            'User-Agent': 'GymReal/1.0' // Required by Nominatim
+          }
+        }
+      )
+      
+      if (!response.ok) {
+        return null
+      }
+      
+      const data = await response.json()
+      
+      // Extract location name from address
+      if (data.address) {
+        // Try to get a meaningful location name
+        const address = data.address
+        if (address.venue || address.building || address.shop) {
+          return address.venue || address.building || address.shop
+        } else if (address.road && address.city) {
+          return `${address.road}, ${address.city}`
+        } else if (address.city) {
+          return address.city
+        } else if (address.town) {
+          return address.town
+        } else if (address.village) {
+          return address.village
+        } else if (address.county) {
+          return address.county
+        }
+      }
+      
+      return null
+    } catch (error) {
+      console.error('Error getting location name:', error)
+      return null
+    }
+  }
+
+  const handleTakePhoto = async () => {
     if (!videoRef.current || !canvasRef.current) return
 
     const video = videoRef.current
@@ -182,6 +227,33 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
     setCapturedPhoto(dataUrl)
     setPhotoTaken(true)
     stopCamera()
+
+    // Get location when photo is taken
+    try {
+      const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 0
+        })
+      })
+
+      const latitude = position.coords.latitude
+      const longitude = position.coords.longitude
+      
+      // Get location name (reverse geocoding)
+      const locationName = await getLocationName(latitude, longitude)
+      
+      setLocation({
+        latitude,
+        longitude,
+        locationName
+      })
+    } catch (error) {
+      console.error('Error getting location:', error)
+      // Location is optional, so we continue without it
+      setLocation(null)
+    }
   }
 
   const handleRetake = () => {
@@ -189,6 +261,7 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
     setPhotoTaken(false)
     setCapturedPhoto(null)
     setError("")
+    setLocation(null)
     startCamera()
   }
 
@@ -363,7 +436,10 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
         .insert({
           userId: authUser.id,
           postDate: today,
-          caption: caption || null
+          caption: caption || null,
+          latitude: location?.latitude || null,
+          longitude: location?.longitude || null,
+          locationName: location?.locationName || null
         })
         .select()
         .single()
@@ -407,8 +483,8 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
 
   if (checkingPostStatus || hasPostedToday === null) {
     return (
-      <div className="flex items-center justify-center h-screen bg-black max-w-[390px] mx-auto">
-        <div className="w-8 h-8 border-2 border-white border-t-transparent rounded-full animate-spin" />
+      <div className="flex items-center justify-center h-screen bg-background max-w-[390px] mx-auto">
+        <div className="w-6 h-6 border-[3px] border-accent border-t-transparent rounded-full animate-spin" />
       </div>
     )
   }
@@ -416,23 +492,9 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
   if (hasPostedToday) {
     return (
       <div className="flex flex-col h-screen bg-background max-w-[390px] mx-auto px-6 py-8 text-center space-y-6">
-        <div className="flex items-center justify-between">
-          <button
-            onClick={onBack}
-            className="px-4 py-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-          >
-            Close
-          </button>
-          <button
-            onClick={onBack}
-            className="px-4 py-2 rounded-full border border-border text-sm font-semibold text-foreground hover:bg-secondary transition-colors"
-          >
-            Back to Feed
-          </button>
-        </div>
         <div className="flex flex-col items-center justify-center flex-1 space-y-4 px-4">
           <div className="text-6xl">✅</div>
-          <h1 className="text-2xl font-bold text-foreground">You’ve already posted today</h1>
+          <h1 className="text-2xl font-bold text-foreground">You've already posted today</h1>
           <p className="text-muted-foreground text-sm leading-relaxed max-w-sm">
             Come back tomorrow to capture another moment and keep your streak going.
           </p>
