@@ -11,6 +11,8 @@ interface ProfileScreenProps {
   onNavigate?: (tab: string) => void
   onLogOut?: () => void
   onEditProfile?: () => void
+  onViewFollowers?: () => void
+  onViewFollowing?: () => void
 }
 
 interface UserPost {
@@ -29,7 +31,7 @@ interface PostDetail {
   userLiked: boolean
 }
 
-export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile }: ProfileScreenProps) {
+export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onViewFollowers, onViewFollowing }: ProfileScreenProps) {
   const [user, setUser] = useState<{
     avatar: string
     displayName: string
@@ -312,12 +314,18 @@ export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile }: P
               {/* Stats Section */}
               <div className="grid grid-cols-4 gap-2 mt-4">
                 {[
-                  { label: "Posts", value: user.postsThisWeek },
-                  { label: "Streak", value: user.streak },
-                  { label: "Followers", value: user.followers },
-                  { label: "Following", value: user.following },
+                  { label: "Posts", value: user.postsThisWeek, onClick: undefined },
+                  { label: "Streak", value: user.streak, onClick: undefined },
+                  { label: "Followers", value: user.followers, onClick: onViewFollowers },
+                  { label: "Following", value: user.following, onClick: onViewFollowing },
                 ].map((stat) => (
-                  <div key={stat.label} className="text-center rounded-2xl border border-border/60 py-2 px-1">
+                  <div
+                    key={stat.label}
+                    onClick={stat.onClick}
+                    className={`text-center rounded-2xl border border-border/60 py-2 px-1 ${
+                      stat.onClick ? 'cursor-pointer hover:bg-secondary/50 transition-colors' : ''
+                    }`}
+                  >
                     <p className="text-lg font-bold text-foreground">{stat.value}</p>
                     <p className="text-[11px] text-muted-foreground mt-0.5">{stat.label}</p>
                   </div>
