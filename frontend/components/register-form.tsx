@@ -61,11 +61,11 @@ export default function RegisterForm({ onRegisterSuccess, onBackToLogin }: Regis
 
       // Sign up new user via backend API with all metadata
       // Note: Avatar upload will be skipped - user can add it after logging in
-      const result = await api.signUp(email, password, {
+      const result = await api.signUp(email, password, { 
         username,
         displayName: displayName || username,
-        bio: bio || null,
-        avatarUrl: null // Avatar will be added after user logs in
+        bio: bio || undefined,
+        avatarUrl: undefined // Avatar will be added after user logs in
       })
 
       if (!result.success || !result.data) {
