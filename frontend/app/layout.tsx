@@ -7,7 +7,7 @@ import "./globals.css"
 const inter = Inter({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
-  title: "BeReal",
+  title: "GymReal",
   description: "Capture your reality",
   generator: "v0.app",
   viewport: {

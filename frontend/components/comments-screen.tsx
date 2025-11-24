@@ -209,7 +209,7 @@ export default function CommentsScreen({ post, onBack }: CommentsScreenProps) {
       <div className="flex-1 overflow-y-auto">
         {isLoading ? (
           <div className="flex items-center justify-center h-full">
-            <Loader2 size={24} className="animate-spin text-muted-foreground" />
+            <Loader2 size={24} className="animate-spin text-accent" />
           </div>
         ) : comments.length === 0 ? (
           <div className="flex items-center justify-center h-full">
@@ -263,7 +263,7 @@ export default function CommentsScreen({ post, onBack }: CommentsScreenProps) {
               className="p-2 min-h-[44px] min-w-[44px] bg-accent text-accent-foreground rounded-xl hover:bg-accent/90 transition-colors disabled:opacity-50 flex items-center justify-center"
               aria-label="Send comment"
             >
-              {isPosting ? <Loader2 size={20} className="animate-spin" /> : <Send size={20} />}
+              {isPosting ? <Loader2 size={20} className="animate-spin text-accent-foreground" /> : <Send size={20} />}
             </button>
           </div>
         </div>
