@@ -2,7 +2,7 @@
 
 import type React from "react"
 
-import { Home, Camera, User } from "lucide-react"
+import { Home, Camera, Dumbbell, User } from "lucide-react"
 
 interface NavItem {
   id: string
@@ -13,6 +13,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { id: "feed", label: "Feed", icon: <Home size={24} /> },
   { id: "capture", label: "Capture", icon: <Camera size={24} /> },
+  { id: "workouts", label: "Workouts", icon: <Dumbbell size={24} /> },
   { id: "profile", label: "Profile", icon: <User size={24} /> },
 ]
 

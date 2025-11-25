@@ -14,10 +14,11 @@ import FollowersListScreen from "@/components/followers-list-screen"
 import FollowingListScreen from "@/components/following-list-screen"
 import UserProfileScreen from "@/components/user-profile-screen"
 import PostConfirmationScreen from "@/components/post-confirmation-screen"
+import WorkoutsScreen from "@/components/workouts-screen"
 import { supabase } from "@/lib/supabase"
 import { cache } from "@/lib/cache"
 
-type Screen = "login" | "register" | "forgotPassword" | "resetPassword" | "feed" | "capture" | "comments" | "profile" | "editProfile" | "followers" | "following" | "userProfile" | "confirmation"
+type Screen = "login" | "register" | "forgotPassword" | "resetPassword" | "feed" | "capture" | "comments" | "profile" | "editProfile" | "followers" | "following" | "userProfile" | "confirmation" | "workouts"
 
 interface Post {
   id: string
@@ -159,6 +160,8 @@ export default function Page() {
       setCurrentScreen("feed")
     } else if (tab === "capture") {
       setCurrentScreen("capture")
+    } else if (tab === "workouts") {
+      setCurrentScreen("workouts")
     } else if (tab === "profile") {
       setCurrentScreen("profile")
     }
@@ -351,6 +354,10 @@ export default function Page() {
         }}
       />
     )
+  }
+
+  if (currentScreen === "workouts") {
+    return <WorkoutsScreen onNavigate={handleNavigation} />
   }
 
   return (
