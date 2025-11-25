@@ -515,7 +515,7 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
   // Workouts Home Screen
   if (currentView === "home") {
     return (
-      <div className="flex flex-col w-[390px] mx-auto min-h-svh bg-background pb-safe">
+      <div className="flex flex-col h-screen bg-background max-w-[390px] mx-auto pb-24">
         {/* Header */}
         <header className="sticky top-0 z-10 bg-background border-b border-border pt-safe pb-4 px-4">
           <div className="flex items-center justify-between mb-4">
@@ -635,7 +635,7 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
 
   // Category Detail Screen
   return (
-    <div className="flex flex-col w-[390px] mx-auto min-h-svh bg-background pb-safe">
+    <div className="flex flex-col h-screen bg-background max-w-[390px] mx-auto pb-24">
       {/* Header */}
       <header className="sticky top-0 z-10 bg-background border-b border-border pt-safe pb-4 px-4">
         <div className="flex items-center gap-3 mb-4">
