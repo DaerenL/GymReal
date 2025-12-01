@@ -168,7 +168,7 @@ export default function FeedTopBar({ onRefresh, isRefreshing }: FeedTopBarProps)
   return (
     <div className="sticky top-0 z-40 bg-background border-b border-border max-w-[390px] mx-auto w-full">
       <div className="flex items-center justify-between px-4 py-4 pt-safe">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 pt-4">
           <div className="w-8 h-8 bg-accent rounded-[6px] flex items-center justify-center shadow-lg">
             <div className="text-lg font-bold text-black">●</div>
           </div>
@@ -178,7 +178,7 @@ export default function FeedTopBar({ onRefresh, isRefreshing }: FeedTopBarProps)
         <button
           onClick={onRefresh}
           disabled={isRefreshing}
-          className="p-2 hover:bg-secondary rounded-2xl transition-all duration-200 disabled:opacity-50"
+          className="p-2 mt-4 hover:bg-secondary rounded-2xl transition-all duration-200 disabled:opacity-50"
           aria-label="Refresh feed"
         >
           <RefreshCw size={24} className={`text-accent ${isRefreshing ? "animate-spin" : ""}`} />
