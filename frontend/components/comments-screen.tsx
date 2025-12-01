@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { ArrowLeft, Send, Loader2 } from "lucide-react"
+import { ArrowLeft, Send, Loader2, Heart, MapPin } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
 import { Input } from "@/components/ui/input"
 import { supabase } from "@/lib/supabase"
@@ -22,6 +22,9 @@ interface Post {
   image: string
   caption: string
   time?: string
+  reactions?: number
+  userReacted?: boolean
+  locationName?: string | null
 }
 
 interface CommentsScreenProps {
@@ -36,6 +39,9 @@ export default function CommentsScreen({ post, onBack }: CommentsScreenProps) {
   const [isLoading, setIsLoading] = useState(true)
   const [currentUserAvatar, setCurrentUserAvatar] = useState<string>("/placeholder.svg")
   const [currentUsername, setCurrentUsername] = useState<string>("you")
+  const [likes, setLikes] = useState<number>(post.reactions || 0)
+  const [userLiked, setUserLiked] = useState<boolean>(post.userReacted || false)
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
 
   // Load comments and current user avatar
   useEffect(() => {
@@ -51,6 +57,8 @@ export default function CommentsScreen({ post, onBack }: CommentsScreenProps) {
         // Get current user info
         const { data: { user } } = await supabase.auth.getUser()
         if (user) {
+          setCurrentUserId(user.id)
+          
           const { data: profile } = await supabase
             .from('profiles')
             .select('avatarUrl, username')
@@ -64,6 +72,32 @@ export default function CommentsScreen({ post, onBack }: CommentsScreenProps) {
             if (profile.username) {
               setCurrentUsername(profile.username)
             }
+          }
+
+          // Fetch like status if not already provided
+          if (post.reactions === undefined || post.userReacted === undefined) {
+            const [likesResult, userLikeResult] = await Promise.all([
+              supabase
+                .from('likes')
+                .select('likeId', { count: 'exact', head: true })
+                .eq('postId', post.postId),
+              supabase
+                .from('likes')
+                .select('likeId')
+                .eq('postId', post.postId)
+                .eq('userId', user.id)
+                .maybeSingle()
+            ])
+
+            const likesCount = likesResult.count || 0
+            const isLiked = !!userLikeResult.data
+
+            setLikes(likesCount)
+            setUserLiked(isLiked)
+          } else {
+            // Use the provided values
+            setLikes(post.reactions)
+            setUserLiked(post.userReacted)
           }
         }
 
@@ -172,6 +206,43 @@ export default function CommentsScreen({ post, onBack }: CommentsScreenProps) {
     }
   }
 
+  const handleLikeToggle = async () => {
+    if (!currentUserId || !post.postId) return
+
+    const alreadyLiked = userLiked
+    const nextLiked = !alreadyLiked
+
+    // Optimistic update
+    setUserLiked(nextLiked)
+    setLikes(Math.max(0, likes + (nextLiked ? 1 : -1)))
+
+    try {
+      if (nextLiked) {
+        const { error } = await supabase.from('likes').insert({
+          postId: post.postId,
+          userId: currentUserId,
+        })
+        if (error) {
+          throw error
+        }
+      } else {
+        const { error } = await supabase
+          .from('likes')
+          .delete()
+          .eq('postId', post.postId)
+          .eq('userId', currentUserId)
+        if (error) {
+          throw error
+        }
+      }
+    } catch (error) {
+      console.error('Error toggling like:', error)
+      // Revert on error
+      setUserLiked(alreadyLiked)
+      setLikes(likes)
+    }
+  }
+
   return (
     <div className="flex flex-col h-screen bg-background max-w-[390px] mx-auto">
       {/* Header */}
@@ -197,9 +268,37 @@ export default function CommentsScreen({ post, onBack }: CommentsScreenProps) {
             )}
           </div>
         </div>
-        <div className="mt-3 w-full aspect-video bg-secondary rounded-2xl overflow-hidden">
+        <div className="mt-3 w-full aspect-video bg-secondary rounded-2xl overflow-hidden relative">
           <img src={post.image || "/placeholder.svg"} alt={post.caption} className="w-full h-full object-cover" />
         </div>
+        
+        {/* Location/Address and Like Button Row */}
+        <div className="flex items-center justify-between gap-3 mt-3">
+          {/* Location/Address */}
+          {post.locationName ? (
+            <div className="flex items-start gap-2 flex-1 min-w-0">
+              <MapPin size={16} className="text-muted-foreground flex-shrink-0 mt-0.5" />
+              <p className="text-sm text-muted-foreground text-balance">{post.locationName}</p>
+            </div>
+          ) : (
+            <div className="flex-1" />
+          )}
+          
+          {/* Like Button - Right Aligned */}
+          <button
+            onClick={handleLikeToggle}
+            className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all duration-200 flex-shrink-0 ${
+              userLiked ? "bg-accent/20 text-accent" : "bg-secondary text-muted-foreground hover:text-foreground"
+            }`}
+            aria-label={userLiked ? "Unlike" : "Like"}
+          >
+            <Heart size={18} fill={userLiked ? "currentColor" : "none"} />
+            <span className="text-sm font-semibold inline-flex justify-center min-w-[28px] tabular-nums">
+              {likes}
+            </span>
+          </button>
+        </div>
+        
         {post.caption && (
           <p className="text-sm text-foreground mt-3 text-balance">{post.caption}</p>
         )}

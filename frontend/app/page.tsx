@@ -27,6 +27,10 @@ interface Post {
   username: string
   image: string
   caption: string
+  reactions?: number
+  userReacted?: boolean
+  time?: string
+  locationName?: string | null
 }
 
 export default function Page() {

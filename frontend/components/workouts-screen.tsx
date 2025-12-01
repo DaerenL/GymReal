@@ -14,6 +14,7 @@ import {
   Pause,
   Square,
   History,
+  MoreVertical,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -28,9 +29,26 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Slider } from "@/components/ui/slider"
 import { Skeleton } from "@/components/ui/skeleton"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
 import BottomNav from "@/components/bottom-nav"
 import { supabase } from "@/lib/supabase"
@@ -82,13 +100,26 @@ interface WorkoutLog {
 interface WorkoutLogEntry {
   logId: number
   logDate: Date
-  time?: number
-  distance?: number
-  rpe?: number
+  workoutId?: number
+  workoutName?: string
+  categoryId?: string
+  categoryName?: string
+  categoryEmoji?: string
+  trackingFields?: {
+    sets: boolean
+    reps: boolean
+    weight: boolean
+    time: boolean
+    distance: boolean
+    rpe: boolean
+  }
   sets: Array<{
     setNumber: number
     reps?: number
     weight?: number
+    time?: number
+    distance?: number
+    rpe?: number
   }>
 }
 
@@ -113,16 +144,28 @@ function formatTimeDisplay(totalSeconds: number): string {
 function CategoryCard({
   category,
   onClick,
+  onEdit,
 }: {
   category: Category
   onClick: () => void
+  onEdit: (e: React.MouseEvent) => void
 }) {
   return (
     <Card
-      className="rounded-2xl cursor-pointer transition-all hover:shadow-lg active:scale-[0.98] min-h-[120px]"
+      className="rounded-2xl cursor-pointer transition-all hover:shadow-lg active:scale-[0.98] min-h-[120px] relative overflow-hidden"
       onClick={onClick}
     >
       <CardContent className="p-4 flex flex-col items-center justify-center gap-2 h-full">
+        <button
+          onClick={(e) => {
+            e.stopPropagation()
+            onEdit(e)
+          }}
+          className="absolute top-2 right-2 min-w-[32px] min-h-[32px] flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors z-10"
+          aria-label="Edit category"
+        >
+          <MoreVertical size={16} />
+        </button>
         <div className="text-4xl mb-1">{category.emoji || "💪"}</div>
         <div className="text-center">
           <h3 className="font-semibold text-base">{category.name}</h3>
@@ -131,6 +174,12 @@ function CategoryCard({
           </p>
         </div>
       </CardContent>
+      {category.color && (
+        <div
+          className="absolute bottom-0 left-0 right-0 h-1.5 rounded-b-2xl"
+          style={{ backgroundColor: category.color }}
+        />
+      )}
     </Card>
   )
 }
@@ -139,10 +188,12 @@ function WorkoutRow({
   workout,
   onFavoriteToggle,
   onWorkoutClick,
+  onEditWorkout,
 }: {
   workout: Workout
   onFavoriteToggle: () => void
   onWorkoutClick: () => void
+  onEditWorkout: () => void
 }) {
   const formatLastLog = () => {
     if (!workout.lastLog) return "Never logged"
@@ -184,6 +235,17 @@ function WorkoutRow({
             </div>
             <p className="text-xs text-muted-foreground">{formatLastLog()}</p>
           </div>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={(e) => {
+                e.stopPropagation()
+                onEditWorkout()
+              }}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+              aria-label="Edit workout"
+            >
+              <MoreVertical size={18} />
+            </button>
             <button
               onClick={onWorkoutClick}
               className="min-w-[44px] min-h-[44px] flex items-center justify-center text-muted-foreground"
@@ -191,6 +253,7 @@ function WorkoutRow({
             >
               <ChevronRight size={20} />
             </button>
+          </div>
         </div>
       </CardContent>
     </Card>
@@ -242,6 +305,20 @@ function SkeletonList({ count = 3 }: { count?: number }) {
   )
 }
 
+// Allowed category colors
+const ALLOWED_CATEGORY_COLORS = [
+  "#72e0a8",
+  "#00c7c0",
+  "#ffb400",
+  "#ff6f61",
+  "#0088ff",
+  "#ff3b70",
+  "#27e6ff",
+  "#7dff5a",
+  "#ff9e00",
+  "#a855f7",
+]
+
 // Main Component
 export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: string) => void }) {
   const { toast } = useToast()
@@ -258,10 +335,27 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
   const [addCategoryOpen, setAddCategoryOpen] = useState(false)
   const [addWorkoutOpen, setAddWorkoutOpen] = useState(false)
   const [editCategoryOpen, setEditCategoryOpen] = useState(false)
+  const [deleteWorkoutDialogOpen, setDeleteWorkoutDialogOpen] = useState(false)
+  const [workoutToDelete, setWorkoutToDelete] = useState<Workout | null>(null)
+  const [editWorkoutOpen, setEditWorkoutOpen] = useState(false)
+  const [workoutToEdit, setWorkoutToEdit] = useState<Workout | null>(null)
+  const [editWorkoutName, setEditWorkoutName] = useState("")
+  const [editWorkoutNotes, setEditWorkoutNotes] = useState("")
+  const [editWorkoutError, setEditWorkoutError] = useState("")
+  const [deleteCategoryDialogOpen, setDeleteCategoryDialogOpen] = useState(false)
+  const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(null)
+  const [categoryToEdit, setCategoryToEdit] = useState<Category | null>(null)
+  const [editCategoryName, setEditCategoryName] = useState("")
+  const [editCategoryEmoji, setEditCategoryEmoji] = useState("")
+  const [editCategoryColor, setEditCategoryColor] = useState("")
+  const [editCategoryError, setEditCategoryError] = useState("")
   
   // History state
   const [workoutHistory, setWorkoutHistory] = useState<WorkoutLogEntry[]>([])
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
+  const [historyFilterCategory, setHistoryFilterCategory] = useState<string | null>(null)
+  const [historyFilterWorkout, setHistoryFilterWorkout] = useState<string | null>(null)
+  const [historySortBy, setHistorySortBy] = useState<"date-asc" | "date-desc">("date-desc")
 
   // Form states
   const [newCategoryName, setNewCategoryName] = useState("")
@@ -293,7 +387,7 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
     distance?: number
     rpe?: number
   }>>([
-    { reps: undefined, weight: undefined, time: undefined, timeMinutes: undefined, timeSeconds: undefined, distance: undefined, rpe: undefined },
+    { reps: undefined, weight: undefined, time: 0, timeMinutes: 0, timeSeconds: 0, distance: undefined, rpe: undefined },
   ])
   const [existingSetsCount, setExistingSetsCount] = useState(0) // Track how many sets already exist in DB
   const [currentLogId, setCurrentLogId] = useState<number | null>(null) // Track the current log ID
@@ -360,28 +454,46 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
           try {
             const { data: logsData, error: logsError } = await supabase
               .from("workout_logs")
-              .select("logId, workoutId, logDate, time, distance, rpe")
+              .select("logId, workoutId, logDate, time, distance, rpe, createdAt")
+              .eq("userId", user.id)
               .in("workoutId", workoutIds)
               .order("logDate", { ascending: false })
+              .order("createdAt", { ascending: false })
 
             if (logsError) {
               console.warn("Could not load workout logs (this is optional):", logsError)
             } else if (logsData) {
-              const logsByWorkout = new Map<number, any[]>()
+              // Group logs by workoutId, keeping only the most recent log per workout
+              // Since logsData is already ordered by logDate descending, 
+              // we only need to store the first log we encounter for each workout
+              const mostRecentLogByWorkout = new Map<number, any>()
               logsData.forEach((log: any) => {
-                if (!logsByWorkout.has(log.workoutId)) {
-                  logsByWorkout.set(log.workoutId, [])
+                // Only store the log if we haven't seen this workout yet
+                // or if this log is more recent than the one we have
+                if (!mostRecentLogByWorkout.has(log.workoutId)) {
+                  mostRecentLogByWorkout.set(log.workoutId, log)
+                } else {
+                  const existingLog = mostRecentLogByWorkout.get(log.workoutId)!
+                  const existingDate = new Date(existingLog.logDate).getTime()
+                  const currentDate = new Date(log.logDate).getTime()
+                  const existingCreatedAt = existingLog.createdAt ? new Date(existingLog.createdAt).getTime() : 0
+                  const currentCreatedAt = log.createdAt ? new Date(log.createdAt).getTime() : 0
+                  
+                  // If current log date is more recent, or same date but created later, replace it
+                  if (currentDate > existingDate || 
+                      (currentDate === existingDate && currentCreatedAt > existingCreatedAt) ||
+                      (currentDate === existingDate && currentCreatedAt === existingCreatedAt && log.logId > existingLog.logId)) {
+                    mostRecentLogByWorkout.set(log.workoutId, log)
+                  }
                 }
-                logsByWorkout.get(log.workoutId)!.push(log)
               })
 
               // For each workout, get sets from the most recent log
-              for (const [workoutId, logs] of logsByWorkout.entries()) {
+              for (const [workoutId, mostRecentLog] of mostRecentLogByWorkout.entries()) {
                 try {
-                  const mostRecentLog = logs[0]
                   const { data: setsData, error: setsError } = await supabase
                     .from("workout_log_sets")
-                    .select("reps, weight")
+                    .select("reps, weight, time, distance, rpe")
                     .eq("logId", mostRecentLog.logId)
                     .order("setNumber", { ascending: true })
 
@@ -389,16 +501,28 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
                     console.warn("Could not load sets for log:", setsError)
                   }
 
+                  const firstSet = setsData?.[0]
+                  // Get time/distance/rpe from first set (per set basis)
+                  // Handle backward compatibility: if time < 60, assume it's in minutes (old format) and convert to seconds
+                  const rawTime = firstSet?.time !== null && firstSet?.time !== undefined ? Number(firstSet.time) : 
+                                 (mostRecentLog.time ? Number(mostRecentLog.time) : undefined)
+                  const timeInSeconds = rawTime !== undefined ? (rawTime < 60 ? rawTime * 60 : rawTime) : undefined
+
                   lastLogsMap.set(workoutId, {
                     ...mostRecentLog,
                     sets: setsData?.length ?? 0,
-                    reps: setsData?.[0]?.reps,
-                    weight: setsData?.[0]?.weight,
+                    reps: firstSet?.reps,
+                    weight: firstSet?.weight ? parseFloat(firstSet.weight) : undefined,
+                    time: timeInSeconds,
+                    distance: firstSet?.distance !== null && firstSet?.distance !== undefined ? parseFloat(firstSet.distance) : 
+                             (mostRecentLog.distance ? parseFloat(mostRecentLog.distance) : undefined),
+                    rpe: firstSet?.rpe !== null && firstSet?.rpe !== undefined ? Number(firstSet.rpe) : 
+                         (mostRecentLog.rpe ? Number(mostRecentLog.rpe) : undefined),
                   })
                 } catch (setError) {
                   console.warn("Error loading sets for workout:", workoutId, setError)
                   lastLogsMap.set(workoutId, {
-                    ...logs[0],
+                    ...mostRecentLog,
                     sets: 0,
                   })
                 }
@@ -515,6 +639,12 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
     setCategoryError("")
     if (!newCategoryName.trim()) {
       setCategoryError("Category name is required")
+      return
+    }
+
+    // Validate color is one of the allowed colors
+    if (newCategoryColor && !ALLOWED_CATEGORY_COLORS.includes(newCategoryColor.toLowerCase())) {
+      setCategoryError("Please select a valid color")
       return
     }
 
@@ -700,58 +830,51 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
             timeSeconds?: number
             distance?: number
             rpe?: number
-          }> = setsData.map((set: any) => ({
-            setId: set.setId,
-            setNumber: set.setNumber,
-            reps: set.reps ?? undefined,
-            weight: set.weight ? parseFloat(set.weight) : undefined,
-            time: undefined, // time/distance/rpe are per log, not per set
-            timeMinutes: undefined,
-            timeSeconds: undefined,
-            distance: undefined,
-            rpe: undefined,
-          }))
-
-          // Add time/distance/rpe from the log to the first set for display
-          if (loadedSets.length > 0) {
+          }> = setsData.map((set: any) => {
+            // Load time/distance/rpe from set (per set basis)
             // Handle backward compatibility: if time < 60, assume it's in minutes (old format) and convert to seconds
-            const rawTime = existingLog.time ? Number(existingLog.time) : undefined
+            const rawTime = set.time !== null && set.time !== undefined ? Number(set.time) : 
+                           (existingLog.time ? Number(existingLog.time) : undefined)
             const timeInSeconds = rawTime !== undefined ? (rawTime < 60 ? rawTime * 60 : rawTime) : undefined
-            loadedSets[0].time = timeInSeconds
+            
+            const loadedSet: any = {
+              setId: set.setId,
+              setNumber: set.setNumber,
+              reps: set.reps ?? undefined,
+              weight: set.weight ? parseFloat(set.weight) : undefined,
+              time: timeInSeconds,
+              distance: set.distance !== null && set.distance !== undefined ? Number(set.distance) : 
+                       (existingLog.distance ? Number(existingLog.distance) : undefined),
+              rpe: set.rpe !== null && set.rpe !== undefined ? Number(set.rpe) : 
+                   (existingLog.rpe ? Number(existingLog.rpe) : undefined),
+            }
+            
             if (timeInSeconds !== undefined) {
               const { minutes, seconds } = secondsToMinutesSeconds(timeInSeconds)
-              loadedSets[0].timeMinutes = minutes
-              loadedSets[0].timeSeconds = seconds
+              loadedSet.timeMinutes = minutes
+              loadedSet.timeSeconds = seconds
             }
-            loadedSets[0].distance = existingLog.distance ? Number(existingLog.distance) : undefined
-            loadedSets[0].rpe = existingLog.rpe ? Number(existingLog.rpe) : undefined
-          }
+            
+            return loadedSet
+          })
 
           setLogSets(loadedSets)
           setExistingSetsCount(setsData.length) // Track how many sets already exist
           return
         } else {
-          // Log exists but no sets - initialize with empty set if log has time/distance/rpe
-          if (existingLog.time || existingLog.distance || existingLog.rpe) {
-            // Handle backward compatibility: if time < 60, assume it's in minutes (old format) and convert to seconds
-            const rawTime = existingLog.time ? Number(existingLog.time) : undefined
-            const timeInSeconds = rawTime !== undefined ? (rawTime < 60 ? rawTime * 60 : rawTime) : undefined
-            const newSet: any = {
-              reps: undefined,
-              weight: undefined,
-              time: timeInSeconds,
-              distance: existingLog.distance ? Number(existingLog.distance) : undefined,
-              rpe: existingLog.rpe ? Number(existingLog.rpe) : undefined,
-            }
-            if (timeInSeconds !== undefined) {
-              const { minutes, seconds } = secondsToMinutesSeconds(timeInSeconds)
-              newSet.timeMinutes = minutes
-              newSet.timeSeconds = seconds
-            }
-            setLogSets([newSet])
-            setExistingSetsCount(0) // No existing sets, but log exists
-            return
-          }
+          // Log exists but no sets - initialize with empty set
+          // Note: time/distance/rpe are now per set, so we don't need to load from log
+          setLogSets([{ 
+            reps: undefined, 
+            weight: undefined, 
+            time: undefined,
+            timeMinutes: undefined,
+            timeSeconds: undefined,
+            distance: undefined, 
+            rpe: undefined 
+          }])
+          setExistingSetsCount(0) // No existing sets, but log exists
+          return
         }
       }
 
@@ -759,9 +882,9 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
       setLogSets([{ 
       reps: undefined, 
       weight: undefined, 
-      time: undefined,
-      timeMinutes: undefined,
-      timeSeconds: undefined,
+      time: 0,
+      timeMinutes: 0,
+      timeSeconds: 0,
       distance: undefined, 
       rpe: undefined 
     }])
@@ -773,9 +896,9 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
       setLogSets([{ 
         reps: undefined, 
         weight: undefined, 
-        time: undefined,
-        timeMinutes: undefined,
-        timeSeconds: undefined,
+        time: 0,
+        timeMinutes: 0,
+        timeSeconds: 0,
         distance: undefined, 
         rpe: undefined 
       }])
@@ -954,13 +1077,6 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
     }
   }, [currentView])
 
-  // Load history when navigating to history view
-  useEffect(() => {
-    if (currentView === "workoutHistory" && selectedWorkout) {
-      loadWorkoutHistory(selectedWorkout.id)
-    }
-  }, [currentView, selectedWorkout])
-
   // Load existing sets when date changes in workout details view
   useEffect(() => {
     if (currentView === "workoutDetails" && selectedWorkout) {
@@ -969,9 +1085,33 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
   }, [logDate, currentView, selectedWorkout])
 
   // Group logs by date (always called, but only used when viewing history)
+  // Apply filters and sorting
   const groupedByDate = useMemo(() => {
+    // Filter history based on selected filters
+    let filteredHistory = workoutHistory.filter((log) => {
+      if (historyFilterCategory && log.categoryId !== historyFilterCategory) {
+        return false
+      }
+      if (historyFilterWorkout && log.workoutId !== parseInt(historyFilterWorkout)) {
+        return false
+      }
+      return true
+    })
+
+    // Sort filtered history by date
+    filteredHistory = [...filteredHistory].sort((a, b) => {
+      const dateA = a.logDate.getTime()
+      const dateB = b.logDate.getTime()
+      if (historySortBy === "date-desc") {
+        return dateB - dateA
+      } else {
+        return dateA - dateB
+      }
+    })
+
+    // Group by date
     const groups = new Map<string, WorkoutLogEntry[]>()
-    workoutHistory.forEach((log) => {
+    filteredHistory.forEach((log) => {
       const dateKey = format(log.logDate, "yyyy-MM-dd")
       if (!groups.has(dateKey)) {
         groups.set(dateKey, [])
@@ -979,28 +1119,34 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
       groups.get(dateKey)!.push(log)
     })
     
-    // Convert to array and sort by date (newest first)
+    // Convert to array and sort by date (based on sortBy preference)
     return Array.from(groups.entries()).sort((a, b) => {
-      return new Date(b[0]).getTime() - new Date(a[0]).getTime()
+      const dateA = new Date(a[0]).getTime()
+      const dateB = new Date(b[0]).getTime()
+      if (historySortBy === "date-desc") {
+        return dateB - dateA
+      } else {
+        return dateA - dateB
+      }
     })
-  }, [workoutHistory])
+  }, [workoutHistory, historyFilterCategory, historyFilterWorkout, historySortBy])
 
   const handleSaveLog = async () => {
     if (!selectedWorkout) return
 
-    // Check if any set has data
+    // Check if any set has data (at least one non-zero value)
     const hasAnyData = logSets.some(set => 
-      set.reps !== undefined || 
-      set.weight !== undefined || 
-      set.time !== undefined || 
-      set.distance !== undefined || 
-      set.rpe !== undefined
+      (set.reps !== undefined && set.reps > 0) || 
+      (set.weight !== undefined && set.weight > 0) || 
+      (set.time !== undefined && set.time > 0) || 
+      (set.distance !== undefined && set.distance > 0) || 
+      (set.rpe !== undefined && set.rpe > 0)
     )
 
     if (!hasAnyData) {
       toast({
         title: "Invalid log",
-        description: "Please fill in at least one tracking field.",
+        description: "Please fill in at least one tracking field with a value greater than 0.",
         variant: "destructive",
       })
       return
@@ -1055,16 +1201,16 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
           maxSetNumber = Math.max(...existingSets.map((set: any) => set.setNumber || 0))
         }
       } else {
-        // Create new log if it doesn't exist
+        // Create new log if it doesn't exist (no time/distance/rpe at log level anymore)
         const { data: newLogData, error: logError } = await supabase
           .from("workout_logs")
           .insert({
             userId: user.id,
             workoutId: parseInt(selectedWorkout.id),
             logDate: logDateString,
-            time: firstSet?.time ?? null,
-            distance: firstSet?.distance ?? null,
-            rpe: firstSet?.rpe ?? null,
+            time: null,
+            distance: null,
+            rpe: null,
           })
           .select()
           .single()
@@ -1076,37 +1222,68 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
         setCurrentLogId(newLogData.logId) // Store log ID for deletion
       }
 
-      // Insert only new sets (sets that were added after loading existing ones)
-      // If existingSetsCount is 0, save all sets (first time logging)
-      // Otherwise, only save sets beyond the existingSetsCount
+      // Update existing sets and insert new sets
       if (hasSets && logData) {
-        const setsToSave = existingSetsCount > 0 
-          ? logSets.slice(existingSetsCount) // Only new sets if we have existing ones
-          : logSets // All sets if no existing ones
-        
-        const setsToInsert = setsToSave
-          .map((set, index) => ({
-            logId: logData.logId,
-            setNumber: maxSetNumber + index + 1,
-            reps: set.reps ?? null,
-            weight: set.weight ?? null,
-          }))
-          .filter(set => set.reps !== null || set.weight !== null) // Only insert sets with reps or weight
+        // Separate existing sets (with setId) from new sets
+        const existingSetsToUpdate = logSets.filter(set => set.setId !== undefined)
+        const newSetsToInsert = logSets.filter(set => set.setId === undefined)
 
-        if (setsToInsert.length > 0) {
-          const { error: setsError } = await supabase
-            .from("workout_log_sets")
-            .insert(setsToInsert)
+        // Update existing sets
+        for (const set of existingSetsToUpdate) {
+          if (set.setId) {
+            const { error: updateError } = await supabase
+              .from("workout_log_sets")
+              .update({
+                reps: set.reps !== undefined ? set.reps : 0,
+                weight: set.weight !== undefined ? set.weight : 0,
+                time: set.time !== undefined ? set.time : null,
+                distance: set.distance !== undefined ? set.distance : 0,
+                rpe: set.rpe !== undefined ? set.rpe : null,
+              })
+              .eq("setId", set.setId)
 
-          if (setsError) {
-            // Only delete the log if this was a new log (not an existing one)
-            if (!existingLog || !existingLog.logId) {
-              await supabase
-                .from("workout_logs")
-                .delete()
-                .eq("logId", logData.logId)
+            if (updateError) {
+              console.error("Error updating set:", updateError)
+              throw updateError
             }
-            throw setsError
+          }
+        }
+
+        // Insert new sets
+        if (newSetsToInsert.length > 0) {
+          const setsToInsert = newSetsToInsert
+            .map((set, index) => ({
+              logId: logData.logId,
+              setNumber: maxSetNumber + index + 1,
+              reps: set.reps !== undefined ? set.reps : 0,
+              weight: set.weight !== undefined ? set.weight : 0,
+              time: set.time !== undefined ? set.time : null, // Save time per set (null if not set)
+              distance: set.distance !== undefined ? set.distance : 0, // Save distance per set
+              rpe: set.rpe !== undefined ? set.rpe : null, // Save RPE per set (null if not set)
+            }))
+            .filter(set => 
+              (set.reps !== null && set.reps > 0) || 
+              (set.weight !== null && set.weight > 0) || 
+              (set.time !== null && set.time > 0) || 
+              (set.distance !== null && set.distance > 0) || 
+              (set.rpe !== null && set.rpe > 0)
+            ) // Only insert sets with at least one non-zero field
+
+          if (setsToInsert.length > 0) {
+            const { error: setsError } = await supabase
+              .from("workout_log_sets")
+              .insert(setsToInsert)
+
+            if (setsError) {
+              // Only delete the log if this was a new log (not an existing one)
+              if (!existingLog || !existingLog.logId) {
+                await supabase
+                  .from("workout_logs")
+                  .delete()
+                  .eq("logId", logData.logId)
+              }
+              throw setsError
+            }
           }
         }
       }
@@ -1194,32 +1371,54 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
         console.warn("Error loading sets:", setsError)
       }
 
-      // Group sets by logId
-      const setsByLogId = new Map<number, Array<{ setNumber: number; reps?: number; weight?: number }>>()
+      // Group sets by logId, including time/distance/rpe per set
+      const setsByLogId = new Map<number, Array<{ 
+        setNumber: number; 
+        reps?: number; 
+        weight?: number;
+        time?: number;
+        distance?: number;
+        rpe?: number;
+      }>>()
       if (setsData) {
         setsData.forEach((set: any) => {
           if (!setsByLogId.has(set.logId)) {
             setsByLogId.set(set.logId, [])
           }
+          // Handle backward compatibility: if time < 60, assume it's in minutes (old format) and convert to seconds
+          const rawTime = set.time !== null && set.time !== undefined ? Number(set.time) : 
+                         (set.logId && logsData.find((l: any) => l.logId === set.logId)?.time ? 
+                          Number(logsData.find((l: any) => l.logId === set.logId).time) : undefined)
+          const timeInSeconds = rawTime !== undefined ? (rawTime < 60 ? rawTime * 60 : rawTime) : undefined
+          
           setsByLogId.get(set.logId)!.push({
             setNumber: set.setNumber,
             reps: set.reps ?? undefined,
             weight: set.weight ? parseFloat(set.weight) : undefined,
+            time: timeInSeconds,
+            distance: set.distance !== null && set.distance !== undefined ? parseFloat(set.distance) : 
+                     (set.logId && logsData.find((l: any) => l.logId === set.logId)?.distance ? 
+                      parseFloat(logsData.find((l: any) => l.logId === set.logId).distance) : undefined),
+            rpe: set.rpe !== null && set.rpe !== undefined ? Number(set.rpe) : 
+                 (set.logId && logsData.find((l: any) => l.logId === set.logId)?.rpe ? 
+                  Number(logsData.find((l: any) => l.logId === set.logId).rpe) : undefined),
           })
         })
       }
 
       // Combine logs with their sets
       const history: WorkoutLogEntry[] = logsData.map((log: any) => {
-        // Handle backward compatibility: if time < 60, assume it's in minutes (old format) and convert to seconds
-        const rawTime = log.time ? Number(log.time) : undefined
-        const timeInSeconds = rawTime !== undefined ? (rawTime < 60 ? rawTime * 60 : rawTime) : undefined
+        const workout = workouts.find((w) => w.id === workoutId)
+        const category = workout ? categories.find((c) => c.id === workout.categoryId) : null
         return {
           logId: log.logId,
           logDate: new Date(log.logDate),
-          time: timeInSeconds,
-          distance: log.distance ? parseFloat(log.distance) : undefined,
-          rpe: log.rpe ?? undefined,
+          workoutId: log.workoutId,
+          workoutName: workout?.name,
+          categoryId: workout?.categoryId,
+          categoryName: category?.name,
+          categoryEmoji: category?.emoji,
+          trackingFields: workout?.trackingFields,
           sets: setsByLogId.get(log.logId) || [],
         }
       })
@@ -1238,14 +1437,164 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
     }
   }
 
-  const handleShowHistory = async () => {
-    if (!selectedWorkout) return
-    setCurrentView("workoutHistory")
-    await loadWorkoutHistory(selectedWorkout.id)
+  const loadAllWorkoutHistory = async () => {
+    try {
+      setIsLoadingHistory(true)
+      setWorkoutHistory([])
+
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) {
+        setWorkoutHistory([])
+        setIsLoadingHistory(false)
+        return
+      }
+
+      // Get workout IDs to filter
+      let workoutIdsToLoad = workouts.map((w) => parseInt(w.id))
+      if (historyFilterCategory) {
+        workoutIdsToLoad = workouts
+          .filter((w) => w.categoryId === historyFilterCategory)
+          .map((w) => parseInt(w.id))
+      }
+      if (historyFilterWorkout) {
+        workoutIdsToLoad = [parseInt(historyFilterWorkout)]
+      }
+
+      if (workoutIdsToLoad.length === 0) {
+        setWorkoutHistory([])
+        setIsLoadingHistory(false)
+        return
+      }
+
+      // Fetch all logs for the filtered workouts
+      const { data: logsData, error: logsError } = await supabase
+        .from("workout_logs")
+        .select("*")
+        .eq("userId", user.id)
+        .in("workoutId", workoutIdsToLoad)
+        .order("logDate", { ascending: false })
+
+      if (logsError) {
+        throw logsError
+      }
+
+      if (!logsData || logsData.length === 0) {
+        setWorkoutHistory([])
+        setIsLoadingHistory(false)
+        return
+      }
+
+      // Fetch sets for each log
+      const logIds = logsData.map((log: any) => log.logId)
+      const { data: setsData, error: setsError } = await supabase
+        .from("workout_log_sets")
+        .select("*")
+        .in("logId", logIds)
+        .order("setNumber", { ascending: true })
+
+      if (setsError) {
+        console.warn("Error loading sets:", setsError)
+      }
+
+      // Group sets by logId
+      const setsByLogId = new Map<number, Array<{ 
+        setNumber: number; 
+        reps?: number; 
+        weight?: number;
+        time?: number;
+        distance?: number;
+        rpe?: number;
+      }>>()
+      if (setsData) {
+        setsData.forEach((set: any) => {
+          if (!setsByLogId.has(set.logId)) {
+            setsByLogId.set(set.logId, [])
+          }
+          const rawTime = set.time !== null && set.time !== undefined ? Number(set.time) : undefined
+          const timeInSeconds = rawTime !== undefined ? (rawTime < 60 ? rawTime * 60 : rawTime) : undefined
+          
+          setsByLogId.get(set.logId)!.push({
+            setNumber: set.setNumber,
+            reps: set.reps ?? undefined,
+            weight: set.weight ? parseFloat(set.weight) : undefined,
+            time: timeInSeconds,
+            distance: set.distance !== null && set.distance !== undefined ? parseFloat(set.distance) : undefined,
+            rpe: set.rpe !== null && set.rpe !== undefined ? Number(set.rpe) : undefined,
+          })
+        })
+      }
+
+      // Combine logs with their sets and workout/category info
+      const history: WorkoutLogEntry[] = logsData.map((log: any) => {
+        const workout = workouts.find((w) => w.id === String(log.workoutId))
+        const category = workout ? categories.find((c) => c.id === workout.categoryId) : null
+        return {
+          logId: log.logId,
+          logDate: new Date(log.logDate),
+          workoutId: log.workoutId,
+          workoutName: workout?.name,
+          categoryId: workout?.categoryId,
+          categoryName: category?.name,
+          categoryEmoji: category?.emoji,
+          trackingFields: workout?.trackingFields,
+          sets: setsByLogId.get(log.logId) || [],
+        }
+      })
+
+      setWorkoutHistory(history)
+    } catch (error: any) {
+      console.error("Error loading all workout history:", error)
+      toast({
+        title: "Error",
+        description: "Could not load workout history.",
+        variant: "destructive",
+      })
+      setWorkoutHistory([])
+    } finally {
+      setIsLoadingHistory(false)
+    }
   }
 
+  const handleShowHistory = () => {
+    // If we have a selected workout, filter history to that workout
+    if (selectedWorkout) {
+      setHistoryFilterWorkout(selectedWorkout.id)
+      setHistoryFilterCategory(null) // Clear category filter when showing specific workout history
+    }
+    setCurrentView("workoutHistory")
+  }
+
+  const handleShowCategoryHistory = () => {
+    // If we have a selected category, filter history to that category
+    if (selectedCategory) {
+      setHistoryFilterCategory(selectedCategory.id)
+      setHistoryFilterWorkout(null) // Clear workout filter when showing category history
+    }
+    setCurrentView("workoutHistory")
+  }
+
+  const handleShowAllHistory = () => {
+    // Show all history without any filters
+    setHistoryFilterCategory(null)
+    setHistoryFilterWorkout(null)
+    setCurrentView("workoutHistory")
+  }
+
+  // Reload history when filters change or view changes
+  useEffect(() => {
+    if (currentView === "workoutHistory" && workouts.length > 0 && categories.length > 0) {
+      // Always use loadAllWorkoutHistory - it handles all cases (all workouts, filtered by category, filtered by workout)
+      loadAllWorkoutHistory()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historyFilterCategory, historyFilterWorkout, historySortBy, currentView])
+
   const handleBackFromHistory = () => {
-    setCurrentView("workoutDetails")
+    if (selectedWorkout) {
+      setCurrentView("workoutDetails")
+    } else {
+      setCurrentView("home")
+    }
   }
 
   const handleFavoriteToggle = async (workoutId: string) => {
@@ -1281,11 +1630,134 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
     }
   }
 
-  const handleDeleteCategory = async () => {
-    if (!selectedCategory) return
+  const handleEditCategory = (category: Category) => {
+    setCategoryToEdit(category)
+    setEditCategoryName(category.name)
+    setEditCategoryEmoji(category.emoji || "")
+    setEditCategoryColor(category.color || "")
+    setEditCategoryError("")
+    setEditCategoryOpen(true)
+  }
+
+  const handleUpdateCategory = async () => {
+    setEditCategoryError("")
+    if (!editCategoryName.trim()) {
+      setEditCategoryError("Category name is required")
+      return
+    }
+
+    if (!categoryToEdit) return
+
+    // Validate color is one of the allowed colors
+    if (editCategoryColor && !ALLOWED_CATEGORY_COLORS.includes(editCategoryColor.toLowerCase())) {
+      setEditCategoryError("Please select a valid color")
+      return
+    }
 
     try {
-      const categoryIdNum = parseInt(selectedCategory.id)
+      const { data, error } = await supabase
+        .from("workout_categories")
+        .update({
+          name: editCategoryName.trim(),
+          emoji: editCategoryEmoji || "💪",
+          color: editCategoryColor || null,
+        })
+        .eq("categoryId", parseInt(categoryToEdit.id))
+        .select()
+        .single()
+
+      if (error) {
+        throw error
+      }
+
+      const updatedCategory: Category = {
+        id: String((data as any).categoryId),
+        name: (data as any).name,
+        emoji: (data as any).emoji ?? undefined,
+        color: (data as any).color ?? undefined,
+        workoutCount: categoryToEdit.workoutCount,
+      }
+
+      setCategories(categories.map((c) => (c.id === categoryToEdit.id ? updatedCategory : c)))
+      
+      // Update selectedCategory if it's the one being edited
+      if (selectedCategory && selectedCategory.id === categoryToEdit.id) {
+        setSelectedCategory(updatedCategory)
+      }
+
+      setEditCategoryOpen(false)
+      setCategoryToEdit(null)
+      setEditCategoryName("")
+      setEditCategoryEmoji("")
+      setEditCategoryColor("")
+      
+      toast({
+        title: "Category updated",
+        description: `${updatedCategory.name} has been updated.`,
+      })
+    } catch (error) {
+      console.error("Error updating category:", error)
+      toast({
+        title: "Error",
+        description: "Could not update category. Please try again.",
+        variant: "destructive",
+      })
+    }
+  }
+
+  const handleDeleteCategory = async (category?: Category) => {
+    const categoryToDeleteLocal = category || categoryToDelete || selectedCategory
+    if (!categoryToDeleteLocal) return
+
+    try {
+      const categoryIdNum = parseInt(categoryToDeleteLocal.id)
+
+      // Get all workouts in this category to delete their logs and sets
+      const { data: workoutsData, error: workoutsFetchError } = await supabase
+        .from("workouts")
+        .select("workoutId")
+        .eq("categoryId", categoryIdNum)
+
+      if (workoutsFetchError) {
+        console.warn("Error fetching workouts (continuing with delete):", workoutsFetchError)
+      }
+
+      // Delete all workout log sets for all workouts in this category
+      if (workoutsData && workoutsData.length > 0) {
+        const workoutIds = workoutsData.map((w: any) => w.workoutId)
+        
+        // Get all logs for these workouts
+        const { data: logsData, error: logsFetchError } = await supabase
+          .from("workout_logs")
+          .select("logId")
+          .in("workoutId", workoutIds)
+
+        if (logsFetchError) {
+          console.warn("Error fetching workout logs (continuing with delete):", logsFetchError)
+        } else if (logsData && logsData.length > 0) {
+          const logIds = logsData.map((log: any) => log.logId)
+          
+          // Delete all sets for these logs
+          const { error: setsError } = await supabase
+            .from("workout_log_sets")
+            .delete()
+            .in("logId", logIds)
+
+          if (setsError) {
+            console.warn("Error deleting workout log sets (continuing with delete):", setsError)
+          }
+
+          // Delete all logs for these workouts
+          const { error: logsError } = await supabase
+            .from("workout_logs")
+            .delete()
+            .in("workoutId", workoutIds)
+
+          if (logsError) {
+            console.warn("Error deleting workout logs (continuing with delete):", logsError)
+          }
+        }
+      }
 
       // Delete all workouts in this category first (due to foreign key constraint)
       const { error: workoutsError } = await supabase
@@ -1307,12 +1779,20 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
         throw categoryError
       }
 
-      setCategories(categories.filter((c) => c.id !== selectedCategory.id))
-      setWorkouts(workouts.filter((w) => w.categoryId !== selectedCategory.id))
+      setCategories(categories.filter((c) => c.id !== categoryToDeleteLocal.id))
+      setWorkouts(workouts.filter((w) => w.categoryId !== categoryToDeleteLocal.id))
+      
+      // If deleting from category detail view, go back
+      if (selectedCategory && selectedCategory.id === categoryToDeleteLocal.id) {
       handleBack()
+      }
+      
+      setDeleteCategoryDialogOpen(false)
+      setCategoryToDelete(null)
+      
       toast({
         title: "Category deleted",
-        description: `${selectedCategory.name} has been removed.`,
+        description: `${categoryToDeleteLocal.name} has been removed.`,
       })
     } catch (error) {
       console.error("Error deleting category:", error)
@@ -1324,13 +1804,168 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
     }
   }
 
+  const handleEditWorkout = (workout: Workout) => {
+    setWorkoutToEdit(workout)
+    setEditWorkoutName(workout.name)
+    setEditWorkoutNotes(workout.notes || "")
+    setEditWorkoutError("")
+    setEditWorkoutOpen(true)
+  }
+
+  const handleUpdateWorkout = async () => {
+    setEditWorkoutError("")
+    if (!editWorkoutName.trim()) {
+      setEditWorkoutError("Workout name is required")
+      return
+    }
+
+    if (!workoutToEdit) return
+
+    try {
+      const { data, error } = await supabase
+        .from("workouts")
+        .update({
+          name: editWorkoutName.trim(),
+          notes: editWorkoutNotes.trim() || null,
+        })
+        .eq("workoutId", parseInt(workoutToEdit.id))
+        .select()
+        .single()
+
+      if (error) {
+        throw error
+      }
+
+      // Get the current workout from the workouts array to preserve lastLog
+      const currentWorkout = workouts.find((w) => w.id === workoutToEdit.id)
+      
+      const updatedWorkout: Workout = {
+        id: String((data as any).workoutId),
+        categoryId: String((data as any).categoryId),
+        name: (data as any).name,
+        notes: (data as any).notes ?? undefined,
+        isFavorite: (data as any).isFavorite ?? false,
+        trackingFields: workoutToEdit.trackingFields, // Keep existing tracking fields
+        lastLog: currentWorkout?.lastLog, // Preserve lastLog information from current state
+      }
+
+      setWorkouts(workouts.map((w) => (w.id === workoutToEdit.id ? updatedWorkout : w)))
+
+      // Update selectedWorkout if it's the one being edited
+      if (selectedWorkout && selectedWorkout.id === workoutToEdit.id) {
+        setSelectedWorkout(updatedWorkout)
+      }
+
+      setEditWorkoutOpen(false)
+      setWorkoutToEdit(null)
+      setEditWorkoutName("")
+      setEditWorkoutNotes("")
+
+      toast({
+        title: "Workout updated",
+        description: `${updatedWorkout.name} has been updated.`,
+      })
+    } catch (error) {
+      console.error("Error updating workout:", error)
+      toast({
+        title: "Error",
+        description: "Could not update workout. Please try again.",
+        variant: "destructive",
+      })
+    }
+  }
+
+  const handleDeleteWorkout = async () => {
+    if (!workoutToDelete) return
+
+    try {
+      const workoutIdNum = parseInt(workoutToDelete.id)
+
+      // Get all workout logs for this workout
+      const { data: logsData, error: logsFetchError } = await supabase
+        .from("workout_logs")
+        .select("logId")
+        .eq("workoutId", workoutIdNum)
+
+      if (logsFetchError) {
+        console.warn("Error fetching workout logs (continuing with delete):", logsFetchError)
+      }
+
+      // Delete all workout log sets for these logs
+      if (logsData && logsData.length > 0) {
+        const logIds = logsData.map((log: any) => log.logId)
+        
+        const { error: setsError } = await supabase
+          .from("workout_log_sets")
+          .delete()
+          .in("logId", logIds)
+
+        if (setsError) {
+          console.warn("Error deleting workout log sets (continuing with delete):", setsError)
+        }
+      }
+
+      // Delete all workout logs for this workout
+      if (logsData && logsData.length > 0) {
+        const { error: logsError } = await supabase
+          .from("workout_logs")
+          .delete()
+          .eq("workoutId", workoutIdNum)
+
+        if (logsError) {
+          console.warn("Error deleting workout logs (continuing with delete):", logsError)
+        }
+      }
+
+      // Delete the workout
+      const { error: workoutError } = await supabase
+        .from("workouts")
+        .delete()
+        .eq("workoutId", workoutIdNum)
+
+      if (workoutError) {
+        throw workoutError
+      }
+
+      // Update local state
+      setWorkouts(workouts.filter((w) => w.id !== workoutToDelete.id))
+      setCategories(
+        categories.map((cat) =>
+          cat.id === workoutToDelete.categoryId
+            ? { ...cat, workoutCount: Math.max(0, cat.workoutCount - 1) }
+            : cat
+        )
+      )
+
+      // Clear selected workout if it's the one being deleted
+      if (selectedWorkout && selectedWorkout.id === workoutToDelete.id) {
+        handleBackFromDetails()
+      }
+
+      setDeleteWorkoutDialogOpen(false)
+      setWorkoutToDelete(null)
+      
+      toast({
+        title: "Workout deleted",
+        description: `${workoutToDelete.name} has been removed.`,
+      })
+    } catch (error) {
+      console.error("Error deleting workout:", error)
+      toast({
+        title: "Error",
+        description: "Could not delete workout. Please try again.",
+        variant: "destructive",
+      })
+    }
+  }
+
   // Workouts Home Screen
   if (currentView === "home") {
     return (
       <div className="flex flex-col h-screen bg-background max-w-[390px] mx-auto pb-24">
         {/* Header */}
         <header className="sticky top-0 z-10 bg-background border-b border-border pt-safe pb-4 px-4">
-          <div className="flex items-center justify-between mb-2 pt-3.5">
+          <div className="flex items-center justify-between mb-3.5 pt-3.5">
             <div className="flex items-center gap-3">
               <div className="w-8 h-8 bg-accent rounded-[6px] flex items-center justify-center shadow-lg">
                 <div className="text-lg font-bold text-black">●</div>
@@ -1338,6 +1973,13 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
               <h1 className="text-2xl font-bold">Workouts</h1>
             </div>
             <div className="flex items-center gap-2">
+              <button
+                onClick={handleShowAllHistory}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+                aria-label="Show workout history"
+              >
+                <History size={20} />
+              </button>
               <button
                 onClick={() => setAddCategoryOpen(true)}
                 className="min-w-[44px] min-h-[44px] flex items-center justify-center text-accent hover:text-accent"
@@ -1353,7 +1995,7 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
               placeholder="Search categories"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 min-h-[44px]"
+              className="pl-10 h-10"
             />
           </div>
         </header>
@@ -1374,6 +2016,10 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
                   key={category.id}
                   category={category}
                   onClick={() => handleCategoryClick(category)}
+                  onEdit={(e) => {
+                    e.stopPropagation()
+                    handleEditCategory(category)
+                  }}
                 />
               ))}
             </div>
@@ -1427,12 +2073,47 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
               </div>
               <div>
                 <label className="text-sm font-medium mb-2 block">Color (optional)</label>
-                <Input
-                  type="color"
-                  value={newCategoryColor || "#72E0A8"}
-                  onChange={(e) => setNewCategoryColor(e.target.value)}
-                  className="min-h-[44px] h-12"
-                />
+                <div className="flex items-center gap-3 flex-wrap">
+                  {ALLOWED_CATEGORY_COLORS.map((colorValue) => {
+                    const labels: Record<string, string> = {
+                      "#72e0a8": "Green",
+                      "#00c7c0": "Teal",
+                      "#ffb400": "Yellow",
+                      "#ff6f61": "Coral",
+                      "#0088ff": "Blue",
+                      "#ff3b70": "Hot Pink",
+                      "#27e6ff": "Bright Cyan",
+                      "#7dff5a": "Lime Green",
+                      "#ff9e00": "Mango Orange",
+                      "#a855f7": "Purple",
+                    }
+                    const label = labels[colorValue] || "Color"
+                    return (
+                      <button
+                        key={colorValue}
+                        type="button"
+                        onClick={() => setNewCategoryColor(newCategoryColor === colorValue ? "" : colorValue)}
+                        className={`w-12 h-12 rounded-lg border-2 transition-all ${
+                          newCategoryColor === colorValue
+                            ? "border-foreground scale-110 ring-2 ring-accent ring-offset-2"
+                            : "border-border hover:border-foreground/50"
+                        }`}
+                        style={{ backgroundColor: colorValue }}
+                        aria-label={`Select ${label} color`}
+                        title={label}
+                      />
+                    )
+                  })}
+                </div>
+                {newCategoryColor && (
+                  <button
+                    type="button"
+                    onClick={() => setNewCategoryColor("")}
+                    className="text-xs text-muted-foreground hover:text-foreground mt-2"
+                  >
+                    Clear selection
+                  </button>
+                )}
               </div>
             </div>
             <DialogFooter>
@@ -1443,12 +2124,150 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
             </DialogFooter>
           </DialogContent>
         </Dialog>
+
+        {/* Edit Category Dialog */}
+        <Dialog
+          open={editCategoryOpen}
+          onOpenChange={(open) => {
+            setEditCategoryOpen(open)
+            if (!open) {
+              setCategoryToEdit(null)
+              setEditCategoryName("")
+              setEditCategoryEmoji("")
+              setEditCategoryColor("")
+              setEditCategoryError("")
+            }
+          }}
+        >
+          <DialogContent className="max-w-[calc(100%-2rem)] sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Edit Category</DialogTitle>
+              <DialogDescription>Update category name, emoji, and color</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div>
+                <label className="text-sm font-medium mb-2 block">Name *</label>
+                <Input
+                  placeholder="e.g., Chest, Back, Cardio"
+                  value={editCategoryName}
+                  onChange={(e) => {
+                    setEditCategoryName(e.target.value)
+                    setEditCategoryError("")
+                  }}
+                  className="min-h-[44px]"
+                  aria-invalid={!!editCategoryError}
+                />
+                {editCategoryError && (
+                  <p className="text-xs text-destructive mt-1">{editCategoryError}</p>
+                )}
+      </div>
+              <div>
+                <label className="text-sm font-medium mb-2 block">Emoji (optional)</label>
+                <Input
+                  placeholder="💪"
+                  value={editCategoryEmoji}
+                  onChange={(e) => setEditCategoryEmoji(e.target.value)}
+                  className="min-h-[44px]"
+                  maxLength={2}
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-2 block">Color (optional)</label>
+                <div className="flex items-center gap-3 flex-wrap">
+                  {ALLOWED_CATEGORY_COLORS.map((colorValue) => {
+                    const labels: Record<string, string> = {
+                      "#72e0a8": "Green",
+                      "#00c7c0": "Teal",
+                      "#ffb400": "Yellow",
+                      "#ff6f61": "Coral",
+                      "#0088ff": "Blue",
+                      "#ff3b70": "Hot Pink",
+                      "#27e6ff": "Bright Cyan",
+                      "#7dff5a": "Lime Green",
+                      "#ff9e00": "Mango Orange",
+                      "#a855f7": "Purple",
+                    }
+                    const label = labels[colorValue] || "Color"
+                    return (
+                      <button
+                        key={colorValue}
+                        type="button"
+                        onClick={() => setEditCategoryColor(editCategoryColor === colorValue ? "" : colorValue)}
+                        className={`w-12 h-12 rounded-lg border-2 transition-all ${
+                          editCategoryColor === colorValue
+                            ? "border-foreground scale-110 ring-2 ring-accent ring-offset-2"
+                            : "border-border hover:border-foreground/50"
+                        }`}
+                        style={{ backgroundColor: colorValue }}
+                        aria-label={`Select ${label} color`}
+                        title={label}
+                      />
+                    )
+                  })}
+                </div>
+                {editCategoryColor && (
+                  <button
+                    type="button"
+                    onClick={() => setEditCategoryColor("")}
+                    className="text-xs text-muted-foreground hover:text-foreground mt-2"
+                  >
+                    Clear selection
+                  </button>
+                )}
+              </div>
+            </div>
+            <DialogFooter className="flex-col sm:flex-row gap-2">
+              <Button
+                variant="destructive"
+                onClick={() => {
+                  if (categoryToEdit) {
+                    setCategoryToDelete(categoryToEdit)
+                    setEditCategoryOpen(false)
+                    setDeleteCategoryDialogOpen(true)
+                  }
+                }}
+                className="w-full sm:w-auto"
+              >
+                Delete Category
+              </Button>
+              <div className="flex gap-2 w-full sm:w-auto">
+                <Button variant="outline" onClick={() => setEditCategoryOpen(false)} className="flex-1">
+                  Cancel
+                </Button>
+                <Button onClick={handleUpdateCategory} className="flex-1">
+                  Save
+                </Button>
+              </div>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Delete Category Confirmation Dialog */}
+        <AlertDialog open={deleteCategoryDialogOpen} onOpenChange={setDeleteCategoryDialogOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete Category?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Are you sure you want to delete "{categoryToDelete?.name}"? This will permanently delete the category and all workouts and logs within it. This action cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setCategoryToDelete(null)}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => handleDeleteCategory()}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              >
+                Delete
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     )
   }
 
   // Workout History Screen
-  if (currentView === "workoutHistory" && selectedWorkout) {
+  if (currentView === "workoutHistory") {
   return (
     <div className="flex flex-col h-screen bg-background max-w-[390px] mx-auto pb-24 pt-3.5">
       {/* Header */}
@@ -1463,8 +2282,69 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
           </button>
             <div className="flex-1">
               <h1 className="text-xl font-bold">Workout History</h1>
-              <p className="text-xs text-muted-foreground">{selectedWorkout.name}</p>
+              <p className="text-xs text-muted-foreground">
+                {historyFilterWorkout 
+                  ? workouts.find(w => w.id === historyFilterWorkout)?.name || selectedWorkout?.name || "All Workouts"
+                  : historyFilterCategory
+                  ? categories.find(c => c.id === historyFilterCategory)?.name || "All Workouts"
+                  : "All Workouts"}
+              </p>
           </div>
+        </div>
+        
+        {/* Filters */}
+        <div className="flex gap-2 pb-3">
+          <Select
+            value={historyFilterCategory || "all"}
+            onValueChange={(value) => {
+              setHistoryFilterCategory(value === "all" ? null : value)
+              setHistoryFilterWorkout(null) // Reset workout filter when category changes
+            }}
+          >
+            <SelectTrigger className="flex-1 min-w-0">
+              <SelectValue placeholder="Category" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Categories</SelectItem>
+              {categories.map((category) => (
+                <SelectItem key={category.id} value={category.id}>
+                  {category.emoji} {category.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={historyFilterWorkout || "all"}
+            onValueChange={(value) => setHistoryFilterWorkout(value === "all" ? null : value)}
+          >
+            <SelectTrigger className="flex-1 min-w-0">
+              <SelectValue placeholder="Workout" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Workouts</SelectItem>
+              {workouts
+                .filter((w) => !historyFilterCategory || w.categoryId === historyFilterCategory)
+                .map((workout) => (
+                  <SelectItem key={workout.id} value={workout.id}>
+                    {workout.name}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={historySortBy}
+            onValueChange={(value: "date-asc" | "date-desc") => setHistorySortBy(value)}
+          >
+            <SelectTrigger className="flex-1 min-w-0">
+              <SelectValue placeholder="Sort by Date" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="date-desc">Newest First</SelectItem>
+              <SelectItem value="date-asc">Oldest First</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </header>
 
@@ -1499,90 +2379,85 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
                           </h2>
           </div>
                         
-                        {/* Logs for this date */}
+                        {/* Logs for this date - all sets in one card, each set in its own grey box */}
                         {logs.map((log) => {
-                          const parts: string[] = []
-                          
-                          // Format sets/reps/weight info
-                          if (log.sets.length > 0) {
-                            const firstSet = log.sets[0]
-                            if (firstSet.reps && firstSet.weight) {
-                              parts.push(`${log.sets.length}×${firstSet.reps} @ ${firstSet.weight} lb`)
-                            } else if (firstSet.reps) {
-                              parts.push(`${log.sets.length}×${firstSet.reps}`)
-                            } else if (firstSet.weight) {
-                              parts.push(`${log.sets.length} sets @ ${firstSet.weight} lb`)
-                            } else {
-                              parts.push(`${log.sets.length} sets`)
-                            }
+                          const logWorkout = log.workoutName ? workouts.find((w) => w.id === String(log.workoutId)) : null
+                          const logTrackingFields = log.trackingFields || logWorkout?.trackingFields || selectedWorkout?.trackingFields || {
+                            sets: false,
+                            reps: false,
+                            weight: false,
+                            time: false,
+                            distance: false,
+                            rpe: false
                           }
+                          const showWorkoutName = log.workoutName && (!historyFilterWorkout || log.workoutId !== parseInt(historyFilterWorkout))
                           
-                          if (log.time !== undefined) parts.push(formatTimeDisplay(log.time))
-                          if (log.distance) parts.push(`${log.distance} mi`)
-                          if (log.rpe) parts.push(`RPE ${log.rpe}`)
-
                           return (
                             <Card key={log.logId} className="rounded-xl">
-                              <CardContent className="p-4">
-                                <div className="bg-muted/40 rounded-lg px-4 py-3 border border-border/50 space-y-3">
-                                  {/* Show sets if available */}
-                                  {log.sets.length > 0 && (
-                                    <div className="space-y-2.5">
-                                      {log.sets.map((set, idx) => (
-                                        <div
-                                          key={idx}
-                                          className="flex items-center gap-3 text-sm"
-                                        >
-                                          <div className="flex items-center justify-center w-7 h-7 rounded-full bg-accent/10 text-accent font-semibold text-xs shrink-0">
-                                            {set.setNumber}
-                                          </div>
-                                          <div className="flex items-center gap-4 flex-1 min-w-0">
-                                            {set.reps !== undefined && (
-                                              <div className="flex items-center gap-1.5">
-                                                <span className="text-muted-foreground text-xs w-10">Reps:</span>
-                                                <span className="font-medium text-sm">{set.reps}</span>
-                                              </div>
-                                            )}
-                                            {set.weight !== undefined && (
-                                              <div className="flex items-center gap-1.5">
-                                                <span className="text-muted-foreground text-xs w-14">Weight:</span>
-                                                <span className="font-medium text-sm">{set.weight} lb</span>
-                                              </div>
-                                            )}
-                                          </div>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  )}
-                                  
-                                  {/* Show other parameters (time, distance, RPE) */}
-                                  {(log.time !== undefined || log.distance || log.rpe) && (
-                                    <>
-                                      {log.sets.length > 0 && (
-                                        <div className="border-t border-border/50 my-1"></div>
+                              <CardContent className="px-4 py-4">
+                                {/* Workout Name Header - Always show if workout name exists */}
+                                {log.workoutName && (
+                                  <div className="mb-3 pb-2 border-b border-border/50">
+                                    <div className="flex items-center gap-2">
+                                      {log.categoryEmoji && (
+                                        <span className="text-base">{log.categoryEmoji}</span>
                                       )}
-                                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                                        {log.time !== undefined && (
-                                          <div className="flex items-center gap-1.5">
-                                            <span className="text-muted-foreground text-xs w-12">Time:</span>
-                                            <span className="font-medium text-sm">{formatTimeDisplay(log.time)}</span>
-                                          </div>
-                                        )}
-                                        {log.distance && (
-                                          <div className="flex items-center gap-1.5">
-                                            <span className="text-muted-foreground text-xs w-16">Distance:</span>
-                                            <span className="font-medium text-sm">{log.distance} mi</span>
-                                          </div>
-                                        )}
-                                        {log.rpe && (
-                                          <div className="flex items-center gap-1.5">
-                                            <span className="text-muted-foreground text-xs w-10">RPE:</span>
-                                            <span className="font-medium text-sm">{log.rpe}</span>
-                                          </div>
-                                        )}
+                                      <h3 className="text-sm font-semibold text-foreground">{log.workoutName}</h3>
+                                    </div>
+                                    {log.categoryName && (
+                                      <p className="text-xs text-muted-foreground mt-0.5">{log.categoryName}</p>
+                                    )}
+                                  </div>
+                                )}
+                                <div className="space-y-3">
+                                  {log.sets.map((set, idx) => (
+                                    <div key={`${log.logId}-${set.setNumber}-${idx}`} className="bg-muted/40 rounded-lg px-4 py-3 border border-border/50 space-y-2">
+                                      <div className="flex items-center gap-3 text-sm">
+                                        <div className="flex items-center justify-center w-7 h-7 rounded-full bg-accent/10 text-accent font-semibold text-xs shrink-0">
+                                          {set.setNumber}
+                                        </div>
+                                        <div className="flex items-center gap-4 flex-1 min-w-0">
+                                          {set.reps !== undefined && (
+                                            <div className="flex items-center gap-1.5">
+                                              <span className="text-muted-foreground text-xs w-10">Reps:</span>
+                                              <span className="font-medium text-sm">{set.reps}</span>
+                                            </div>
+                                          )}
+                                          {set.weight !== undefined && (
+                                            <div className="flex items-center gap-1.5">
+                                              <span className="text-muted-foreground text-xs w-14">Weight:</span>
+                                              <span className="font-medium text-sm">{set.weight} lb</span>
+                                            </div>
+                                          )}
+                                        </div>
                                       </div>
-                                    </>
-                                  )}
+                                      {/* Show time, distance, RPE per set */}
+                                      {((logTrackingFields.time && set.time !== undefined && set.time > 0) ||
+                                        (logTrackingFields.distance && set.distance !== undefined && set.distance > 0) ||
+                                        (logTrackingFields.rpe && set.rpe !== undefined && set.rpe > 0)) && (
+                                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pl-10">
+                                          {logTrackingFields.time && set.time !== undefined && set.time > 0 && (
+                                            <div className="flex items-center gap-1.5">
+                                              <span className="text-muted-foreground text-xs w-12">Time:</span>
+                                              <span className="font-medium text-sm">{formatTimeDisplay(set.time)}</span>
+                                            </div>
+                                          )}
+                                          {logTrackingFields.distance && set.distance !== undefined && set.distance > 0 && (
+                                            <div className="flex items-center gap-1.5">
+                                              <span className="text-muted-foreground text-xs w-16">Distance:</span>
+                                              <span className="font-medium text-sm">{set.distance} mi</span>
+                                            </div>
+                                          )}
+                                          {logTrackingFields.rpe && set.rpe !== undefined && set.rpe > 0 && (
+                                            <div className="flex items-center gap-1.5">
+                                              <span className="text-muted-foreground text-xs w-10">RPE:</span>
+                                              <span className="font-medium text-sm">{set.rpe}</span>
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  ))}
                                 </div>
                               </CardContent>
                             </Card>
@@ -1670,7 +2545,7 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
                 <label className="text-xs font-medium mb-2 block text-muted-foreground">Timer</label>
                 <Card className="p-3 rounded-lg bg-accent/5 border-accent/20">
                   <div className="flex flex-col items-center gap-3">
-                    <div className="text-3xl font-mono font-bold text-accent">
+                    <div className="text-3xl font-bold text-accent">
                       {Math.floor(timerSeconds / 60)
                         .toString()
                         .padStart(2, "0")}
@@ -1739,9 +2614,9 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
                       setLogSets([...logSets, { 
                         reps: undefined, 
                         weight: undefined, 
-                        time: undefined,
-                        timeMinutes: undefined,
-                        timeSeconds: undefined,
+                        time: 0,
+                        timeMinutes: 0,
+                        timeSeconds: 0,
                         distance: undefined, 
                         rpe: undefined 
                       }])
@@ -1781,12 +2656,10 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
                               <Input
                                 type="number"
                                 placeholder="0"
-                                value={set.reps || ""}
+                                value={set.reps !== undefined ? set.reps : ""}
                                 onChange={(e) => {
                                   const newSets = [...logSets]
-                                  newSets[index].reps = e.target.value
-                                    ? parseInt(e.target.value)
-                                    : undefined
+                                  newSets[index].reps = e.target.value ? parseInt(e.target.value) || 0 : undefined
                                   setLogSets(newSets)
                                 }}
                                 className="h-8 text-sm"
@@ -1799,12 +2672,10 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
                               <Input
                                 type="number"
                                 placeholder="0"
-                                value={set.weight || ""}
+                                value={set.weight !== undefined ? set.weight : ""}
                                 onChange={(e) => {
                                   const newSets = [...logSets]
-                                  newSets[index].weight = e.target.value
-                                    ? parseFloat(e.target.value)
-                                    : undefined
+                                  newSets[index].weight = e.target.value ? parseFloat(e.target.value) || 0 : undefined
                                   setLogSets(newSets)
                                 }}
                                 className="h-8 text-sm"
@@ -1828,8 +2699,10 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
                                       onChange={(e) => {
                                         const newSets = [...logSets]
                                         const minutes = e.target.value ? parseInt(e.target.value) || 0 : 0
-                                        const seconds = newSets[index].timeSeconds || 0
+                                        // If minutes is being cleared (empty), also clear seconds
+                                        const seconds = e.target.value ? (newSets[index].timeSeconds !== undefined ? newSets[index].timeSeconds : 0) : 0
                                         newSets[index].timeMinutes = minutes
+                                        newSets[index].timeSeconds = seconds
                                         newSets[index].time = minutesSecondsToSeconds(minutes, seconds)
                                         setLogSets(newSets)
                                       }}
@@ -1846,8 +2719,10 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
                                       value={set.timeSeconds !== undefined ? set.timeSeconds : ""}
                                       onChange={(e) => {
                                         const newSets = [...logSets]
-                                        const minutes = newSets[index].timeMinutes || 0
+                                        // If seconds is being cleared (empty), also clear minutes
+                                        const minutes = e.target.value ? (newSets[index].timeMinutes !== undefined ? newSets[index].timeMinutes : 0) : 0
                                         const seconds = e.target.value ? Math.min(59, Math.max(0, parseInt(e.target.value) || 0)) : 0
+                                        newSets[index].timeMinutes = minutes
                                         newSets[index].timeSeconds = seconds
                                         newSets[index].time = minutesSecondsToSeconds(minutes, seconds)
                                         setLogSets(newSets)
@@ -1865,12 +2740,10 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
                                 <Input
                                   type="number"
                                   placeholder="0"
-                                  value={set.distance || ""}
+                                  value={set.distance !== undefined ? set.distance : ""}
                                   onChange={(e) => {
                                     const newSets = [...logSets]
-                                    newSets[index].distance = e.target.value
-                                      ? parseFloat(e.target.value)
-                                      : undefined
+                                    newSets[index].distance = e.target.value ? parseFloat(e.target.value) || 0 : undefined
                                     setLogSets(newSets)
                                   }}
                                   className="h-8 text-sm"
@@ -1948,6 +2821,13 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
           </div>
           <div className="flex items-center gap-2">
             <button
+              onClick={handleShowCategoryHistory}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+              aria-label="Show workout history"
+            >
+              <History size={20} />
+            </button>
+            <button
               onClick={() => setAddWorkoutOpen(true)}
               className="min-w-[44px] min-h-[44px] flex items-center justify-center text-accent hover:text-accent"
               aria-label="Add workout"
@@ -2005,6 +2885,7 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
                 workout={workout}
                 onFavoriteToggle={() => handleFavoriteToggle(workout.id)}
                 onWorkoutClick={() => handleWorkoutClick(workout)}
+                onEditWorkout={() => handleEditWorkout(workout)}
               />
             ))}
           </div>
@@ -2114,6 +2995,98 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Edit Workout Dialog */}
+      <Dialog
+        open={editWorkoutOpen}
+        onOpenChange={(open) => {
+          setEditWorkoutOpen(open)
+          if (!open) {
+            setWorkoutToEdit(null)
+            setEditWorkoutName("")
+            setEditWorkoutNotes("")
+            setEditWorkoutError("")
+          }
+        }}
+      >
+        <DialogContent className="max-w-[calc(100%-2rem)] sm:max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Edit Workout</DialogTitle>
+            <DialogDescription>Update workout name and notes</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div>
+              <label className="text-sm font-medium mb-2 block">Workout Name *</label>
+              <Input
+                placeholder="e.g., Bench Press"
+                value={editWorkoutName}
+                onChange={(e) => {
+                  setEditWorkoutName(e.target.value)
+                  setEditWorkoutError("")
+                }}
+                className="min-h-[44px]"
+                aria-invalid={!!editWorkoutError}
+              />
+              {editWorkoutError && (
+                <p className="text-xs text-destructive mt-1">{editWorkoutError}</p>
+              )}
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Notes (optional)</label>
+              <Textarea
+                placeholder="Add any notes about this workout"
+                value={editWorkoutNotes}
+                onChange={(e) => setEditWorkoutNotes(e.target.value)}
+                className="min-h-[100px]"
+              />
+            </div>
+          </div>
+          <DialogFooter className="flex-col sm:flex-row gap-2">
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (workoutToEdit) {
+                  setWorkoutToDelete(workoutToEdit)
+                  setEditWorkoutOpen(false)
+                  setDeleteWorkoutDialogOpen(true)
+                }
+              }}
+              className="w-full sm:w-auto"
+            >
+              Delete Workout
+            </Button>
+            <div className="flex gap-2 w-full sm:w-auto">
+              <Button variant="outline" onClick={() => setEditWorkoutOpen(false)} className="flex-1">
+                Cancel
+              </Button>
+              <Button onClick={handleUpdateWorkout} className="flex-1">
+                Save
+              </Button>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Workout Confirmation Dialog */}
+      <AlertDialog open={deleteWorkoutDialogOpen} onOpenChange={setDeleteWorkoutDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Workout?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete "{workoutToDelete?.name}"? This will permanently delete the workout and all of its logs. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setWorkoutToDelete(null)}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteWorkout}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
     </div>
   )
