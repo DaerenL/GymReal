@@ -1524,29 +1524,29 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
                           return (
                             <Card key={log.logId} className="rounded-xl">
                               <CardContent className="p-4">
-                                <div className="space-y-3">
+                                <div className="bg-muted/40 rounded-lg px-4 py-3 border border-border/50 space-y-3">
                                   {/* Show sets if available */}
                                   {log.sets.length > 0 && (
-                                    <div className="space-y-2">
+                                    <div className="space-y-2.5">
                                       {log.sets.map((set, idx) => (
                                         <div
                                           key={idx}
-                                          className="flex items-center gap-3 text-sm bg-muted/40 rounded-lg px-3 py-2.5 border border-border/50"
+                                          className="flex items-center gap-3 text-sm"
                                         >
-                                          <div className="flex items-center justify-center w-7 h-7 rounded-full bg-accent/10 text-accent font-semibold text-xs">
+                                          <div className="flex items-center justify-center w-7 h-7 rounded-full bg-accent/10 text-accent font-semibold text-xs shrink-0">
                                             {set.setNumber}
                                           </div>
-                                          <div className="flex items-center gap-3 flex-1">
+                                          <div className="flex items-center gap-4 flex-1 min-w-0">
                                             {set.reps !== undefined && (
-                                              <div className="flex items-center gap-1">
-                                                <span className="text-muted-foreground text-xs">Reps:</span>
-                                                <span className="font-medium">{set.reps}</span>
+                                              <div className="flex items-center gap-1.5">
+                                                <span className="text-muted-foreground text-xs w-10">Reps:</span>
+                                                <span className="font-medium text-sm">{set.reps}</span>
                                               </div>
                                             )}
                                             {set.weight !== undefined && (
-                                              <div className="flex items-center gap-1">
-                                                <span className="text-muted-foreground text-xs">Weight:</span>
-                                                <span className="font-medium">{set.weight} lb</span>
+                                              <div className="flex items-center gap-1.5">
+                                                <span className="text-muted-foreground text-xs w-14">Weight:</span>
+                                                <span className="font-medium text-sm">{set.weight} lb</span>
                                               </div>
                                             )}
                                           </div>
@@ -1557,24 +1557,31 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
                                   
                                   {/* Show other parameters (time, distance, RPE) */}
                                   {(log.time !== undefined || log.distance || log.rpe) && (
-                                    <div className="flex flex-wrap gap-2 pt-2 border-t border-border/50">
-                                      {log.time !== undefined && (
-                                        <Badge variant="secondary" className="text-xs px-2.5 py-1">
-                                          <span className="font-medium">{formatTimeDisplay(log.time)}</span>
-                                        </Badge>
+                                    <>
+                                      {log.sets.length > 0 && (
+                                        <div className="border-t border-border/50 my-1"></div>
                                       )}
-                                      {log.distance && (
-                                        <Badge variant="secondary" className="text-xs px-2.5 py-1">
-                                          <span className="font-medium">{log.distance} mi</span>
-                                        </Badge>
-                                      )}
-                                      {log.rpe && (
-                                        <Badge variant="secondary" className="text-xs px-2.5 py-1">
-                                          <span className="text-muted-foreground">RPE:</span>
-                                          <span className="font-medium ml-1">{log.rpe}</span>
-                                        </Badge>
-                                      )}
-                                    </div>
+                                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                                        {log.time !== undefined && (
+                                          <div className="flex items-center gap-1.5">
+                                            <span className="text-muted-foreground text-xs w-12">Time:</span>
+                                            <span className="font-medium text-sm">{formatTimeDisplay(log.time)}</span>
+                                          </div>
+                                        )}
+                                        {log.distance && (
+                                          <div className="flex items-center gap-1.5">
+                                            <span className="text-muted-foreground text-xs w-16">Distance:</span>
+                                            <span className="font-medium text-sm">{log.distance} mi</span>
+                                          </div>
+                                        )}
+                                        {log.rpe && (
+                                          <div className="flex items-center gap-1.5">
+                                            <span className="text-muted-foreground text-xs w-10">RPE:</span>
+                                            <span className="font-medium text-sm">{log.rpe}</span>
+                                          </div>
+                                        )}
+                                      </div>
+                                    </>
                                   )}
                                 </div>
                               </CardContent>
