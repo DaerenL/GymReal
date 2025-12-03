@@ -1,57 +1,79 @@
 'use client'
 
-import { Button } from '@/components/ui/button'
 import { useSpotify } from '@/hooks/use-spotify'
-import { Music, Loader2, Check } from 'lucide-react'
+import { Music, Loader2, PlugZap, X } from 'lucide-react'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from '@/components/ui/dropdown-menu'
 
 export function SpotifyConnectButton() {
   const { isConnected, isLoading, connect, disconnect } = useSpotify()
 
-  if (isLoading) {
-    return (
-      <Button disabled variant="outline" className="min-h-[44px]">
-        <Loader2 size={16} className="mr-2 animate-spin" />
-        Loading...
-      </Button>
-    )
-  }
-
-  if (isConnected) {
-    return (
-      <div className="flex items-center gap-2">
-        <Button
-          variant="outline"
-          className="min-h-[44px]"
-          disabled
-        >
-          <Music size={16} className="mr-2" />
-          <Check size={16} className="mr-2" />
-          Spotify Connected
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={disconnect}
-          className="min-h-[44px] text-muted-foreground"
-        >
-          Disconnect
-        </Button>
-      </div>
-    )
-  }
-
-  const handleConnect = (e: React.MouseEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    console.log('Connect button clicked')
-    connect()
-  }
-
+  // Show "Spotify Connected" text when connected, music icon when not
   return (
-    <Button onClick={handleConnect} className="min-h-[44px]" type="button">
-      <Music size={16} className="mr-2" />
-      Connect Spotify
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className={`ml-2 flex items-center gap-1 text-xs transition-colors ${
+            isLoading
+              ? 'text-muted-foreground'
+              : isConnected
+              ? 'text-accent'
+              : 'text-muted-foreground hover:text-foreground'
+          }`}
+          aria-label={isConnected ? 'Spotify connected' : 'Connect Spotify'}
+          disabled={isLoading}
+        >
+          {isLoading ? (
+            <>
+              <Loader2 className="h-3 w-3 animate-spin" />
+              <span>Loading...</span>
+            </>
+          ) : isConnected ? (
+            <>
+              <Music className="h-3 w-3" />
+              <span>Spotify Connected</span>
+            </>
+          ) : (
+            <>
+              <Music className="h-3 w-3" />
+              <span>Connect Spotify</span>
+            </>
+          )}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="bottom" align="end">
+        {isConnected ? (
+          <>
+            <DropdownMenuItem disabled>
+              <Music className="h-4 w-4" />
+              <span>Spotify Connected</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => disconnect()}
+              variant="destructive"
+            >
+              <X className="h-4 w-4" />
+              <span>Disconnect</span>
+            </DropdownMenuItem>
+          </>
+        ) : (
+          <>
+            <DropdownMenuItem disabled>
+              <Music className="h-4 w-4" />
+              <span>No Spotify connection</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => connect()}>
+              <PlugZap className="h-4 w-4" />
+              <span>Connect Spotify</span>
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
-

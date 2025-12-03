@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabase"
 interface FeedTopBarProps {
   onRefresh: () => void
   isRefreshing: boolean
+  onViewProfile?: (userId: string) => void
 }
 
 interface SearchResult {
@@ -19,7 +20,7 @@ interface SearchResult {
   isFollowing: boolean
 }
 
-export default function FeedTopBar({ onRefresh, isRefreshing }: FeedTopBarProps) {
+export default function FeedTopBar({ onRefresh, isRefreshing, onViewProfile }: FeedTopBarProps) {
   const [searchQuery, setSearchQuery] = useState("")
   const [searchResults, setSearchResults] = useState<SearchResult[]>([])
   const [isSearching, setIsSearching] = useState(false)
@@ -217,7 +218,13 @@ export default function FeedTopBar({ onRefresh, isRefreshing }: FeedTopBarProps)
                 {searchResults.map((result) => (
                   <div
                     key={result.userId}
-                    className="flex items-center gap-3 px-4 py-3 hover:bg-secondary transition-colors"
+                    className="flex items-center gap-3 px-4 py-3 hover:bg-secondary transition-colors cursor-pointer"
+                    onClick={() => {
+                      if (onViewProfile) {
+                        onViewProfile(result.userId)
+                        clearSearch()
+                      }
+                    }}
                   >
                     <img
                       src={result.avatarUrl || "/user-avatar-1.png"}
@@ -234,9 +241,14 @@ export default function FeedTopBar({ onRefresh, isRefreshing }: FeedTopBarProps)
                       <p className="text-xs text-muted-foreground truncate">@{result.username}</p>
                     </div>
                     <Button
-                      onClick={() =>
-                        result.isFollowing ? handleUnfollow(result.userId) : handleFollow(result.userId)
-                      }
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        if (result.isFollowing) {
+                          handleUnfollow(result.userId)
+                        } else {
+                          handleFollow(result.userId)
+                        }
+                      }}
                       variant={result.isFollowing ? "outline" : "default"}
                       size="sm"
                       className="h-8 rounded-xl"

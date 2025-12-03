@@ -562,7 +562,7 @@ export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onV
           {/* Header */}
           <header className="border-b border-border px-6 pt-6 pb-6">
             <div className="flex flex-col">
-              <div className="flex items-center gap-4 mb-2 pt-4">
+              <div className="flex items-center gap-4 mb-2 pt-4 pl-6">
                 <img
                   src={user.avatar || "/placeholder.svg"}
                   alt={user.displayName}
@@ -590,8 +590,9 @@ export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onV
                 <div>
                   <div className="flex items-center gap-2">
                     <h1 className="text-xl font-bold text-foreground">{user.displayName}</h1>
-                    <p className="text-sm text-muted-foreground">{user.username}</p>
+                    <SpotifyConnectButton />
                   </div>
+                  <p className="text-sm text-muted-foreground">{user.username}</p>
                   {user.bio && (
                     <p className="text-sm text-muted-foreground mt-1">{user.bio}</p>
                   )}
@@ -639,13 +640,6 @@ export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onV
             </Button>
           </section>
 
-          {/* Spotify Integration */}
-          <section className="px-6 mb-4">
-            <div className="rounded-2xl bg-secondary/50 p-4">
-              <h3 className="text-sm font-semibold mb-3">Music</h3>
-              <SpotifyConnectButton />
-            </div>
-          </section>
 
           {/* Posts Grid */}
           <section className="flex-1 overflow-y-auto">

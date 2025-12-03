@@ -525,7 +525,7 @@ export default function UserProfileScreen({ userId, onBack, viewerHasPostedToday
   if (!user) {
     return (
       <div className="flex flex-col h-screen bg-background max-w-[390px] mx-auto">
-        <header className="bg-secondary border-b border-border px-4 py-4">
+        <header className="bg-background border-b border-border px-4 py-4">
           <div className="flex items-center gap-3">
             <button 
               onClick={onBack} 
@@ -547,8 +547,8 @@ export default function UserProfileScreen({ userId, onBack, viewerHasPostedToday
   return (
     <div className="flex flex-col h-screen bg-background max-w-[390px] mx-auto pb-24">
       {/* Header with Back Button */}
-      <header className="bg-secondary border-b border-border px-4 py-4">
-        <div className="flex items-center gap-3 mb-4">
+      <header className="bg-background border-b border-border px-4 py-4">
+        <div className="flex items-center gap-3">
           <button 
             onClick={onBack} 
             className="p-2 hover:bg-background rounded-xl transition-colors" 
@@ -563,7 +563,7 @@ export default function UserProfileScreen({ userId, onBack, viewerHasPostedToday
       {/* Profile Content */}
       <div className="border-b border-border px-6 pt-6 pb-6">
         <div className="flex flex-col">
-          <div className="flex items-center gap-4 mb-2 pt-4">
+          <div className="flex items-center gap-4 mb-2 pt-4 pl-6">
             <img
               src={user.avatar || "/placeholder.svg"}
               alt={user.displayName}

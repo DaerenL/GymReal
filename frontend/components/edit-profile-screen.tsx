@@ -342,7 +342,7 @@ export default function EditProfileScreen({ onBack, onProfileUpdated }: EditProf
   return (
     <div className="flex flex-col h-screen bg-background max-w-[390px] mx-auto pb-24">
       {/* Header */}
-      <header className="bg-secondary border-b border-border px-4 py-4">
+      <header className="bg-background border-b border-border px-4 py-4">
         <div className="flex items-center gap-3">
           <button 
             onClick={onBack} 

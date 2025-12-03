@@ -259,7 +259,11 @@ export default function FeedScreen({
 
   return (
     <div className="flex flex-col h-screen bg-background max-w-[390px] mx-auto pb-24">
-      <FeedTopBar onRefresh={handleRefresh} isRefreshing={isRefreshing} />
+      <FeedTopBar 
+        onRefresh={handleRefresh} 
+        isRefreshing={isRefreshing} 
+        onViewProfile={onViewProfile}
+      />
 
       {/* Feed content */}
       <main className="flex-1 overflow-y-auto px-4 pt-4 pb-8 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
