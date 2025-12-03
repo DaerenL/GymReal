@@ -79,6 +79,18 @@ export default function Page() {
   useEffect(() => {
     async function checkSession() {
       try {
+        // Check for Spotify OAuth callback
+        const searchParams = new URLSearchParams(window.location.search)
+        const spotifyError = searchParams.get('spotify_error')
+        const spotifyConnected = searchParams.get('spotify_connected')
+        const screenParam = searchParams.get('screen')
+        
+        if (spotifyError || spotifyConnected || screenParam === 'profile') {
+          // Navigate to profile screen to show Spotify connection status
+          // Don't clean up URL here - let ProfileScreen handle it so it can read the params
+          setCurrentScreen("profile")
+        }
+        
         // Check if this is a password reset link
         const hashParams = new URLSearchParams(window.location.hash.substring(1))
         const type = hashParams.get('type')
@@ -100,7 +112,10 @@ export default function Page() {
 
         if (session?.user) {
           console.log('Existing session found, auto-logging in')
-          setCurrentScreen("feed")
+          // Only redirect to feed if we're not handling a Spotify callback
+          if (!spotifyError && !spotifyConnected && screenParam !== 'profile') {
+            setCurrentScreen("feed")
+          }
           
           // Prefetch user profile data in the background for faster loading
           prefetchUserData(session.user.id)

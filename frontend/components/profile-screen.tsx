@@ -8,6 +8,8 @@ import { formatDistanceToNow } from "date-fns"
 import BottomNav from "@/components/bottom-nav"
 import { supabase } from "@/lib/supabase"
 import { cache } from "@/lib/cache"
+import { SpotifyConnectButton } from "@/components/spotify-connect-button"
+import { useToast } from "@/hooks/use-toast"
 
 interface ProfileScreenProps {
   onNavigate?: (tab: string) => void
@@ -44,6 +46,7 @@ interface Comment {
 }
 
 export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onViewFollowers, onViewFollowing }: ProfileScreenProps) {
+  const { toast } = useToast()
   const STREAK_RESET_HOURS = 48
 
   const normalizeStreakValue = async (streakData: any, userId: string): Promise<number> => {
@@ -84,6 +87,51 @@ export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onV
   const [currentUserAvatar, setCurrentUserAvatar] = useState<string>("/placeholder.svg")
   const [currentUsername, setCurrentUsername] = useState<string>("you")
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
+
+  // Handle Spotify OAuth callback
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+
+    const searchParams = new URLSearchParams(window.location.search)
+    const spotifyConnected = searchParams.get('spotify_connected')
+    const spotifyError = searchParams.get('spotify_error')
+
+    if (spotifyConnected === 'true') {
+      // Show success message
+      toast({
+        title: 'Spotify Connected',
+        description: 'Your Spotify account has been successfully connected!',
+      })
+      // Clean up URL immediately
+      window.history.replaceState({}, '', window.location.pathname)
+      // Refresh connection status without full page reload
+      // The useSpotify hook will check again on next render
+      setTimeout(() => {
+        // Trigger a small delay to allow database write to complete
+        window.location.reload()
+      }, 1000)
+    } else if (spotifyError) {
+      // Show error message
+      const errorMessages: Record<string, string> = {
+        'access_denied': 'Spotify connection was cancelled',
+        'invalid_state': 'Security validation failed. Please try again.',
+        'no_code': 'Authorization failed. Please try again.',
+        'token_exchange_failed': 'Failed to complete connection. Please try again.',
+        'no_user_session': 'Please log in to connect Spotify',
+        'db_error': 'Failed to save connection. Please try again.',
+        'config_missing': 'Spotify configuration is missing. Please check your environment variables.',
+        'supabase_config_missing': 'Supabase configuration is missing.',
+      }
+      
+      toast({
+        title: 'Connection Failed',
+        description: errorMessages[spotifyError] || 'Failed to connect Spotify account',
+        variant: 'destructive',
+      })
+      // Clean up URL
+      window.history.replaceState({}, '', window.location.pathname)
+    }
+  }, [toast])
 
   useEffect(() => {
     async function fetchProfile() {
@@ -587,6 +635,14 @@ export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onV
               <LogOut size={18} className="mr-2" />
               Log Out
             </Button>
+          </section>
+
+          {/* Spotify Integration */}
+          <section className="px-6 mb-4">
+            <div className="rounded-2xl bg-secondary/50 p-4">
+              <h3 className="text-sm font-semibold mb-3">Music</h3>
+              <SpotifyConnectButton />
+            </div>
           </section>
 
           {/* Posts Grid */}

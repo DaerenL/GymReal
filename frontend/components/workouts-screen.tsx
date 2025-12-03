@@ -52,6 +52,8 @@ import {
 import { useToast } from "@/hooks/use-toast"
 import BottomNav from "@/components/bottom-nav"
 import { supabase } from "@/lib/supabase"
+import { MusicPlayer } from "@/components/music-player"
+import { useSpotify } from "@/hooks/use-spotify"
 
 // Types
 interface Category {
@@ -322,6 +324,7 @@ const ALLOWED_CATEGORY_COLORS = [
 // Main Component
 export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: string) => void }) {
   const { toast } = useToast()
+  const { userId, isConnected } = useSpotify()
   const [categories, setCategories] = useState<Category[]>([])
   const [workouts, setWorkouts] = useState<Workout[]>([])
   const [currentView, setCurrentView] = useState<"home" | "category" | "workoutDetails" | "workoutHistory">("home")
@@ -1999,6 +2002,13 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
             />
           </div>
         </header>
+
+        {/* Music Player - Show if Spotify is connected */}
+        {isConnected && userId && (
+          <div className="px-4 pt-4 pb-2">
+            <MusicPlayer userId={userId} compact={true} />
+          </div>
+        )}
 
         {/* Content */}
         <main className="flex-1 overflow-y-auto px-4 pb-24 [&::-webkit-scrollbar]:hidden">

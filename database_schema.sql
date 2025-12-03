@@ -125,3 +125,37 @@ CREATE TABLE public.workouts (
   CONSTRAINT workouts_pkey PRIMARY KEY (workoutId),
   CONSTRAINT workouts_categoryId_fkey FOREIGN KEY (categoryId) REFERENCES public.workout_categories(categoryId)
 );
+
+-- Spotify Integration Tables
+CREATE TABLE public.spotify_connections (
+  userId uuid NOT NULL,
+  spotifyUserId text NOT NULL,
+  accessToken text NOT NULL,
+  refreshToken text NOT NULL,
+  tokenExpiresAt timestamp with time zone NOT NULL,
+  isActive boolean DEFAULT true,
+  createdAt timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+  updatedAt timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT spotify_connections_pkey PRIMARY KEY (userId),
+  CONSTRAINT spotify_connections_userId_fkey FOREIGN KEY (userId) REFERENCES auth.users(id)
+);
+
+CREATE TABLE public.spotify_playlists (
+  playlistId integer NOT NULL DEFAULT nextval('"spotify_playlists_playlistId_seq"'::regclass),
+  userId uuid NOT NULL,
+  spotifyPlaylistId text NOT NULL,
+  name text NOT NULL,
+  imageUrl text,
+  trackCount integer,
+  isFavorite boolean DEFAULT false,
+  createdAt timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+  updatedAt timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT spotify_playlists_pkey PRIMARY KEY (playlistId),
+  CONSTRAINT spotify_playlists_userId_fkey FOREIGN KEY (userId) REFERENCES auth.users(id),
+  CONSTRAINT spotify_playlists_user_playlist_unique UNIQUE (userId, spotifyPlaylistId)
+);
+
+-- Add Spotify track columns to posts (optional)
+ALTER TABLE public.posts ADD COLUMN IF NOT EXISTS spotifyTrackId text;
+ALTER TABLE public.posts ADD COLUMN IF NOT EXISTS spotifyTrackName text;
+ALTER TABLE public.posts ADD COLUMN IF NOT EXISTS spotifyArtistName text;
