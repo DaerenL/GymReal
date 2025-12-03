@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { LogOut, Edit2, Grid3x3, ArrowLeft, Heart, MessageCircle, Send, Loader2, MapPin } from "lucide-react"
+import { LogOut, Edit2, Grid3x3, ArrowLeft, Heart, MessageCircle, Send, Loader2, MapPin, Menu } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
 import BottomNav from "@/components/bottom-nav"
 import { supabase } from "@/lib/supabase"
@@ -560,8 +560,21 @@ export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onV
       {user ? (
         <>
           {/* Header */}
-          <header className="border-b border-border px-6 pt-6 pb-6">
-            <div className="flex flex-col">
+          <header className="border-b border-border px-4 py-4 pt-safe">
+            <div className="flex flex-col gap-4">
+              {/* Top app logo + title */}
+              <div className="flex items-center justify-between gap-3 pt-5 pb-4 border-b border-border">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 bg-accent rounded-[6px] flex items-center justify-center shadow-lg">
+                    <div className="text-lg font-bold text-black">●</div>
+                  </div>
+                  <h1 className="text-2xl font-bold text-foreground">Profile</h1>
+                </div>
+                <div className="pr-3">
+                  <Menu size={24} className="text-foreground" />
+                </div>
+              </div>
+
               <div className="flex items-center gap-4 mb-2 pt-4 pl-6">
                 <img
                   src={user.avatar || "/placeholder.svg"}
