@@ -54,8 +54,15 @@ import BottomNav from "@/components/bottom-nav"
 import { supabase } from "@/lib/supabase"
 import { MusicPlayer } from "@/components/music-player"
 import { useSpotify } from "@/hooks/use-spotify"
+import WorkoutChatbot from "@/components/workout-chatbot"
 
 // Types
+interface WorkoutsScreenProps {
+  onNavigate?: (tab: string) => void
+  onMobileCameraCapture?: (file: File) => void
+  hasPostedToday?: boolean
+}
+
 interface Category {
   id: string
   name: string
@@ -322,12 +329,13 @@ const ALLOWED_CATEGORY_COLORS = [
 ]
 
 // Main Component
-export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: string) => void }) {
+export default function WorkoutsScreen({ onNavigate, onMobileCameraCapture, hasPostedToday }: WorkoutsScreenProps) {
   const { toast } = useToast()
   const { userId, isConnected } = useSpotify()
   const [categories, setCategories] = useState<Category[]>([])
   const [workouts, setWorkouts] = useState<Workout[]>([])
   const [currentView, setCurrentView] = useState<"home" | "category" | "workoutDetails" | "workoutHistory">("home")
+  const [previousView, setPreviousView] = useState<"home" | "category" | "workoutDetails" | null>(null)
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null)
   const [selectedWorkout, setSelectedWorkout] = useState<Workout | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
@@ -1559,6 +1567,10 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
   }
 
   const handleShowHistory = () => {
+    // Save the current view before navigating to history (only if not already in history)
+    if (currentView !== "workoutHistory") {
+      setPreviousView(currentView as "home" | "category" | "workoutDetails")
+    }
     // If we have a selected workout, filter history to that workout
     if (selectedWorkout) {
       setHistoryFilterWorkout(selectedWorkout.id)
@@ -1568,6 +1580,10 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
   }
 
   const handleShowCategoryHistory = () => {
+    // Save the current view before navigating to history (only if not already in history)
+    if (currentView !== "workoutHistory") {
+      setPreviousView(currentView as "home" | "category" | "workoutDetails")
+    }
     // If we have a selected category, filter history to that category
     if (selectedCategory) {
       setHistoryFilterCategory(selectedCategory.id)
@@ -1577,6 +1593,10 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
   }
 
   const handleShowAllHistory = () => {
+    // Save the current view before navigating to history (only if not already in history)
+    if (currentView !== "workoutHistory") {
+      setPreviousView(currentView as "home" | "category" | "workoutDetails")
+    }
     // Show all history without any filters
     setHistoryFilterCategory(null)
     setHistoryFilterWorkout(null)
@@ -1593,7 +1613,11 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
   }, [historyFilterCategory, historyFilterWorkout, historySortBy, currentView])
 
   const handleBackFromHistory = () => {
-    if (selectedWorkout) {
+    // Go back to the previous view if we have one, otherwise use fallback logic
+    if (previousView) {
+      setCurrentView(previousView)
+      setPreviousView(null)
+    } else if (selectedWorkout) {
       setCurrentView("workoutDetails")
     } else {
       setCurrentView("home")
@@ -2036,7 +2060,8 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
           )}
         </main>
 
-        <BottomNav activeTab="workouts" onNavigate={onNavigate} />
+        <WorkoutChatbot />
+        <BottomNav activeTab="workouts" onNavigate={onNavigate} hasPostedToday={hasPostedToday} onMobileCameraCapture={onMobileCameraCapture} />
 
         {/* Loading bar - positioned directly on top of bottom nav */}
         {isLoading && (
@@ -2049,7 +2074,10 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
 
         {/* Add Category Dialog */}
         <Dialog open={addCategoryOpen} onOpenChange={setAddCategoryOpen}>
-          <DialogContent className="max-w-[calc(100%-2rem)] sm:max-w-md">
+          <DialogContent 
+            className="max-w-[calc(100%-2rem)] sm:max-w-md"
+            onOpenAutoFocus={(e) => e.preventDefault()}
+          >
             <DialogHeader>
               <DialogTitle>Add Category</DialogTitle>
               <DialogDescription>Create a new workout category</DialogDescription>
@@ -2149,7 +2177,10 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
             }
           }}
         >
-          <DialogContent className="max-w-[calc(100%-2rem)] sm:max-w-md">
+          <DialogContent 
+            className="max-w-[calc(100%-2rem)] sm:max-w-md"
+            onOpenAutoFocus={(e) => e.preventDefault()}
+          >
             <DialogHeader>
               <DialogTitle>Edit Category</DialogTitle>
               <DialogDescription>Update category name, emoji, and color</DialogDescription>
@@ -2480,7 +2511,8 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
           )}
         </main>
 
-        <BottomNav activeTab="workouts" onNavigate={onNavigate} />
+        <WorkoutChatbot />
+        <BottomNav activeTab="workouts" onNavigate={onNavigate} hasPostedToday={hasPostedToday} onMobileCameraCapture={onMobileCameraCapture} />
 
         {/* Loading bar - positioned directly on top of bottom nav */}
         {isLoadingHistory && (
@@ -2807,7 +2839,8 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
           </div>
         </footer>
 
-        <BottomNav activeTab="workouts" onNavigate={onNavigate} />
+        <WorkoutChatbot />
+        <BottomNav activeTab="workouts" onNavigate={onNavigate} hasPostedToday={hasPostedToday} onMobileCameraCapture={onMobileCameraCapture} />
       </div>
     )
   }
@@ -2902,11 +2935,15 @@ export default function WorkoutsScreen({ onNavigate }: { onNavigate?: (tab: stri
         )}
       </main>
 
+      <WorkoutChatbot />
       <BottomNav activeTab="workouts" onNavigate={onNavigate} />
 
       {/* Add Workout Dialog */}
       <Dialog open={addWorkoutOpen} onOpenChange={setAddWorkoutOpen}>
-        <DialogContent className="max-w-[calc(100%-2rem)] sm:max-w-md max-h-[90vh] overflow-y-auto">
+        <DialogContent 
+          className="max-w-[calc(100%-2rem)] sm:max-w-md max-h-[90vh] overflow-y-auto"
+          onOpenAutoFocus={(e) => e.preventDefault()}
+        >
           <DialogHeader>
             <DialogTitle>Add Workout</DialogTitle>
             <DialogDescription>Create a new workout for {selectedCategory?.name}</DialogDescription>

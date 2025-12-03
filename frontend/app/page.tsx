@@ -174,6 +174,46 @@ export default function Page() {
     setCurrentScreen("confirmation")
   }
 
+  const [mobilePhotoData, setMobilePhotoData] = useState<string | null>(null)
+
+  const handleMobileCameraCapture = async (file: File) => {
+    try {
+      // Check if user has posted today
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) {
+        alert("You must be logged in to post")
+        return
+      }
+
+      const today = new Date().toISOString().split("T")[0]
+      const { count } = await supabase
+        .from('posts')
+        .select('postId', { count: 'exact', head: true })
+        .eq('userId', user.id)
+        .eq('postDate', today)
+
+      if ((count ?? 0) > 0) {
+        alert("You've already posted today!")
+        return
+      }
+
+      // Convert file to data URL and navigate to capture screen
+      const reader = new FileReader()
+      reader.onload = (e) => {
+        const dataUrl = e.target?.result as string
+        setMobilePhotoData(dataUrl)
+        setCurrentScreen("capture")
+      }
+      reader.onerror = () => {
+        alert("Failed to read image file")
+      }
+      reader.readAsDataURL(file)
+    } catch (error) {
+      console.error('Error processing mobile camera capture:', error)
+      alert("An error occurred while processing your photo")
+    }
+  }
+
   const handleNavigation = (tab: string) => {
     if (tab === "feed") {
       setCurrentScreen("feed")
@@ -298,8 +338,12 @@ export default function Page() {
     return (
       <CaptureScreen
         onPostSuccess={handlePostSuccess}
-        onBack={() => setCurrentScreen("feed")}
+        onBack={() => {
+          setMobilePhotoData(null)
+          setCurrentScreen("feed")
+        }}
         onNavigate={handleNavigation}
+        preloadedPhoto={mobilePhotoData}
       />
     )
   }
@@ -320,6 +364,8 @@ export default function Page() {
         onEditProfile={() => setCurrentScreen("editProfile")}
         onViewFollowers={() => setCurrentScreen("followers")}
         onViewFollowing={() => setCurrentScreen("following")}
+        onMobileCameraCapture={handleMobileCameraCapture}
+        hasPostedToday={hasPostedToday}
       />
     )
   }
@@ -390,6 +436,7 @@ export default function Page() {
         setViewingUserId(userId)
         setCurrentScreen("userProfile")
       }}
+      onMobileCameraCapture={handleMobileCameraCapture}
     />
   )
 }

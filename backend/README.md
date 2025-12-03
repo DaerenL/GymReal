@@ -63,9 +63,19 @@ SUPABASE_URL=your_supabase_project_url
 SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
 SUPABASE_ANON_KEY=your_anon_key
 FRONTEND_URL=http://localhost:3000
+GOOGLE_GEMINI_API_KEY=your_google_gemini_api_key
 ```
 
-You can find these values in your Supabase project settings under **API**.
+You can find the Supabase values in your Supabase project settings under **API**.
+
+For the Google Gemini API key (required for the workout chatbot feature):
+1. Go to [Google AI Studio](https://makersuite.google.com/app/apikey)
+2. Sign in with your Google account
+3. Click "Create API Key"
+4. Copy the API key
+5. Add it to your `.env` file as `GOOGLE_GEMINI_API_KEY`
+
+**Note:** Google Gemini free tier has much better rate limits than OpenAI, allowing for more frequent requests.
 
 ### Install Dependencies
 

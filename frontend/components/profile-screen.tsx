@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { LogOut, Edit2, Grid3x3, ArrowLeft, Heart, MessageCircle, Send, Loader2 } from "lucide-react"
+import { LogOut, Edit2, Grid3x3, ArrowLeft, Heart, MessageCircle, Send, Loader2, MapPin } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
 import BottomNav from "@/components/bottom-nav"
 import { supabase } from "@/lib/supabase"
@@ -17,6 +17,8 @@ interface ProfileScreenProps {
   onEditProfile?: () => void
   onViewFollowers?: () => void
   onViewFollowing?: () => void
+  onMobileCameraCapture?: (file: File) => void
+  hasPostedToday?: boolean
 }
 
 interface UserPost {
@@ -45,7 +47,7 @@ interface Comment {
   time: string
 }
 
-export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onViewFollowers, onViewFollowing }: ProfileScreenProps) {
+export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onViewFollowers, onViewFollowing, onMobileCameraCapture, hasPostedToday }: ProfileScreenProps) {
   const { toast } = useToast()
   const STREAK_RESET_HOURS = 48
 
@@ -558,9 +560,9 @@ export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onV
       {user ? (
         <>
           {/* Header */}
-          <header className="bg-secondary border-b border-border px-6 pt-6 pb-6">
+          <header className="border-b border-border px-6 pt-6 pb-6">
             <div className="flex flex-col">
-              <div className="flex items-center gap-4 mb-4 pl-9">
+              <div className="flex items-center gap-4 mb-2 pt-4">
                 <img
                   src={user.avatar || "/placeholder.svg"}
                   alt={user.displayName}
@@ -606,7 +608,7 @@ export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onV
                   <div
                     key={stat.label}
                     onClick={stat.onClick}
-                    className={`text-center rounded-2xl border border-border/60 py-2 px-1 ${
+                    className={`text-center rounded-2xl py-2 px-1 ${
                       stat.onClick ? 'cursor-pointer hover:bg-secondary/50 transition-colors' : ''
                     }`}
                   >
@@ -704,13 +706,21 @@ export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onV
                   alt={user?.displayName || "User"}
                   className="w-10 h-10 rounded-full bg-secondary"
                 />
-                <div className="flex-1">
-                  <p className="text-sm font-bold text-foreground">{user?.displayName || "User"}</p>
-                  {selectedPost.createdAt && (
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {formatDistanceToNow(new Date(selectedPost.createdAt), { addSuffix: true })}
-                    </p>
-                  )}
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold text-foreground truncate">{user?.displayName || "User"}</p>
+                  <div className="flex items-center justify-between gap-2 mt-0.5">
+                    {selectedPost.createdAt && (
+                      <p className="text-xs text-muted-foreground">
+                        {formatDistanceToNow(new Date(selectedPost.createdAt), { addSuffix: true })}
+                      </p>
+                    )}
+                    {selectedPost.locationName && (
+                      <div className="flex items-center gap-1.5 flex-shrink-0 ml-auto">
+                        <MapPin size={14} className="text-muted-foreground" />
+                        <p className="text-xs text-muted-foreground truncate max-w-[120px]">{selectedPost.locationName}</p>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
               <div className="mt-3 w-full aspect-[3/4] bg-secondary overflow-hidden relative">
@@ -719,12 +729,6 @@ export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onV
                   alt={selectedPost.caption || "Post"} 
                   className="w-full h-full object-cover" 
                 />
-                {/* Location badge - top right */}
-                {selectedPost.locationName && (
-                  <div className="absolute top-3 right-3 bg-black/60 backdrop-blur-sm rounded-full px-3 py-1.5">
-                    <p className="text-white text-xs font-medium truncate max-w-[120px]">{selectedPost.locationName}</p>
-                  </div>
-                )}
               </div>
               {/* Caption */}
               {selectedPost.caption && (
@@ -817,7 +821,7 @@ export default function ProfileScreen({ onNavigate, onLogOut, onEditProfile, onV
         </div>
       )}
 
-      <BottomNav activeTab="profile" onNavigate={onNavigate} />
+      <BottomNav activeTab="profile" onNavigate={onNavigate} hasPostedToday={hasPostedToday} onMobileCameraCapture={onMobileCameraCapture} />
     </div>
   )
 }

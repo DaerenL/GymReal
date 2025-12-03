@@ -10,9 +10,10 @@ interface CaptureScreenProps {
   onPostSuccess: () => void
   onBack: () => void
   onNavigate: (tab: string) => void
+  preloadedPhoto?: string | null
 }
 
-export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: CaptureScreenProps) {
+export default function CaptureScreen({ onPostSuccess, onBack, onNavigate, preloadedPhoto }: CaptureScreenProps) {
   const [caption, setCaption] = useState("")
   const [isPosting, setIsPosting] = useState(false)
   const [facingMode, setFacingMode] = useState<"user" | "environment">("user")
@@ -28,6 +29,13 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  
+  // Detect if we're on mobile
+  const isMobile = typeof window !== 'undefined' && (
+    /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
+    (window.matchMedia && window.matchMedia('(max-width: 768px)').matches)
+  )
 
   useEffect(() => {
     async function checkPostedToday() {
@@ -63,9 +71,33 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
     checkPostedToday()
   }, [])
 
-  // Initialize camera on mount and when facing mode changes
+  // Handle preloaded photo from mobile camera
   useEffect(() => {
-    if (hasPostedToday === false) {
+    if (preloadedPhoto) {
+      setCapturedPhoto(preloadedPhoto)
+      setPhotoTaken(true)
+      
+      // Try to get location
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          const latitude = position.coords.latitude
+          const longitude = position.coords.longitude
+          const locationName = await getLocationName(latitude, longitude)
+          setLocation({ latitude, longitude, locationName })
+        },
+        () => {
+          // Location is optional
+          setLocation(null)
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      )
+    }
+  }, [preloadedPhoto])
+
+  // Initialize camera on mount and when facing mode changes (only on desktop)
+  useEffect(() => {
+    if (hasPostedToday === false && !isMobile && !preloadedPhoto) {
+      // Only start HTML camera on desktop, and not if we have a preloaded photo
       startCamera()
       return () => {
         stopCamera()
@@ -74,7 +106,7 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
       stopCamera()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [facingMode, hasPostedToday])
+  }, [facingMode, hasPostedToday, isMobile, preloadedPhoto])
 
   const startCamera = async () => {
     try {
@@ -128,9 +160,24 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
           }
         }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error accessing camera:', err)
-      setCameraError("Could not access camera. Please check permissions.")
+      
+      // Check if it's a permission denied error
+      if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+        setCameraError("Camera permission denied. Please allow camera access in your browser settings.")
+      } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+        setCameraError("No camera found. Please connect a camera device.")
+      } else if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
+        setCameraError("Camera is already in use by another application.")
+      } else if (err.name === 'OverconstrainedError' || err.name === 'ConstraintNotSatisfiedError') {
+        setCameraError("Camera doesn't support the required settings.")
+      } else if (window.location.protocol === 'http:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+        // HTTP access from network (not localhost) - browsers require HTTPS for camera
+        setCameraError("Camera requires HTTPS. Mobile browsers block camera access over HTTP. Please use HTTPS or access from localhost on your computer.")
+      } else {
+        setCameraError("Could not access camera. Please check permissions and try again.")
+      }
     }
   }
 
@@ -238,6 +285,50 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
     setError("")
     setLocation(null)
     startCamera()
+  }
+
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    // Validate it's an image
+    if (!file.type.startsWith('image/')) {
+      setError("Please select an image file")
+      return
+    }
+
+    // Read file as data URL
+    const reader = new FileReader()
+    reader.onload = (e) => {
+      const dataUrl = e.target?.result as string
+      setCapturedPhoto(dataUrl)
+      setPhotoTaken(true)
+      stopCamera()
+      
+      // Try to get location
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          const latitude = position.coords.latitude
+          const longitude = position.coords.longitude
+          const locationName = await getLocationName(latitude, longitude)
+          setLocation({ latitude, longitude, locationName })
+        },
+        () => {
+          // Location is optional
+          setLocation(null)
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      )
+    }
+    reader.onerror = () => {
+      setError("Failed to read image file")
+    }
+    reader.readAsDataURL(file)
+    
+    // Reset input
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+    }
   }
 
   const handleFlipCamera = () => {
@@ -559,37 +650,53 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
             <div className="w-10" />
           </div>
 
-          {/* Camera Preview */}
+          {/* Camera Preview or Placeholder */}
           <div className="relative flex-1 overflow-hidden bg-black flex items-center justify-center">
             <div className="relative w-full max-w-full aspect-[3/4] overflow-hidden">
-              {/* Video Feed */}
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted
-                className={`absolute inset-0 w-full h-full object-cover ${facingMode === "user" ? "scale-x-[-1]" : ""}`}
-              />
+              {/* Video Feed (only shown on desktop when camera works) */}
+              {!isMobile && !cameraError && (
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className={`absolute inset-0 w-full h-full object-cover ${facingMode === "user" ? "scale-x-[-1]" : ""}`}
+                />
+              )}
 
-              {/* Camera Controls Overlay */}
-              <div className="absolute bottom-0 left-0 right-0 z-10 flex items-center justify-between px-4 pb-4">
-                {/* Flash icon placeholder - left */}
-                <div className="w-10 h-10" />
-                
-                {/* Zoom indicator placeholder - center */}
-                <div className="w-10 h-10" />
-                
-                {/* Right side placeholder */}
-                <div className="w-10 h-10" />
-              </div>
-
-              {/* Camera Error Overlay */}
-              {cameraError && (
-                <div className="absolute inset-0 flex items-center justify-center bg-black/90 p-6 z-20">
+              {/* Placeholder on mobile or when camera doesn't work */}
+              {(isMobile || cameraError) && (
+                <div className="absolute inset-0 flex items-center justify-center bg-black">
                   <div className="text-center">
+                    <Camera size={64} className="text-muted-foreground mx-auto mb-4 opacity-50" />
+                    <p className="text-muted-foreground text-sm">
+                      {isMobile ? "Tap below to take a photo" : "Tap below to take a photo"}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Camera Controls Overlay (only on desktop) */}
+              {!isMobile && !cameraError && (
+                <div className="absolute bottom-0 left-0 right-0 z-10 flex items-center justify-between px-4 pb-4">
+                  {/* Flash icon placeholder - left */}
+                  <div className="w-10 h-10" />
+                  
+                  {/* Zoom indicator placeholder - center */}
+                  <div className="w-10 h-10" />
+                  
+                  {/* Right side placeholder */}
+                  <div className="w-10 h-10" />
+                </div>
+              )}
+
+              {/* Camera Error Overlay (only for non-HTTP errors) */}
+              {cameraError && !cameraError.includes('HTTPS') && (
+                <div className="absolute inset-0 flex items-center justify-center bg-black/90 p-6 z-20">
+                  <div className="text-center max-w-sm">
                     <AlertCircle className="w-12 h-12 text-destructive mx-auto mb-3" />
                     <p className="text-destructive text-sm font-semibold mb-2">Camera Error</p>
-                    <p className="text-muted-foreground text-xs mb-4">{cameraError}</p>
+                    <p className="text-muted-foreground text-xs mb-4 leading-relaxed">{cameraError}</p>
                     <Button
                       onClick={startCamera}
                       variant="outline"
@@ -603,50 +710,78 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate }: Cap
             </div>
           </div>
 
-          {/* Zoom Indicator */}
-          <div className="bg-black flex items-center justify-center pt-1 mb-0">
-            <div className="relative bg-black/50 backdrop-blur-sm rounded-full px-4 py-2 flex items-center justify-center">
-              <div className="absolute inset-1 rounded-full bg-white/10"></div>
-              <span className="text-accent text-sm font-medium relative z-10">{zoomLevel.toFixed(1)}x</span>
+          {/* Zoom Indicator (only shown on desktop if camera works) */}
+          {!isMobile && !cameraError && (
+            <div className="bg-black flex items-center justify-center pt-1 mb-0">
+              <div className="relative bg-black/50 backdrop-blur-sm rounded-full px-4 py-2 flex items-center justify-center">
+                <div className="absolute inset-1 rounded-full bg-white/10"></div>
+                <span className="text-accent text-sm font-medium relative z-10">{zoomLevel.toFixed(1)}x</span>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Bottom Control Bar */}
           <div className="bg-black px-4 py-10 flex items-center justify-center gap-6">
-            {/* Flash Button */}
-            <button
-              disabled={!!cameraError}
-              className="relative w-16 h-16 bg-black/50 backdrop-blur-sm rounded-full hover:bg-black/70 transition-colors disabled:opacity-50 flex items-center justify-center"
-              aria-label="Flash"
-            >
-              <div className="absolute inset-1 rounded-full bg-white/10"></div>
-              <Zap size={24} className="text-accent relative z-10" />
-            </button>
+            {/* Flash Button (only shown on desktop if camera works) */}
+            {!isMobile && !cameraError && (
+              <button
+                disabled={!!cameraError}
+                className="relative w-16 h-16 bg-black/50 backdrop-blur-sm rounded-full hover:bg-black/70 transition-colors disabled:opacity-50 flex items-center justify-center"
+                aria-label="Flash"
+              >
+                <div className="absolute inset-1 rounded-full bg-white/10"></div>
+                <Zap size={24} className="text-accent relative z-10" />
+              </button>
+            )}
 
-            {/* Circular Capture Button */}
+            {/* Spacer when mobile or camera doesn't work (left side for centering) */}
+            {(isMobile || cameraError) && <div className="w-16 h-16" />}
+
+            {/* Circular Capture Button - Always centered */}
             <button
-              onClick={handleTakePhoto}
-              disabled={!!cameraError}
-              className="relative w-20 h-20 rounded-full bg-white/20 border-4 border-white shadow-lg hover:scale-105 active:scale-95 transition-transform disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center group p-1"
+              onClick={() => {
+                // On mobile, always use native camera picker
+                // On desktop, use live camera if available, otherwise fallback to file input
+                if (isMobile || cameraError || !navigator.mediaDevices?.getUserMedia) {
+                  fileInputRef.current?.click()
+                } else {
+                  handleTakePhoto()
+                }
+              }}
+              className="relative w-20 h-20 rounded-full bg-white/20 border-4 border-white shadow-lg hover:scale-105 active:scale-95 transition-transform flex items-center justify-center group p-1"
               aria-label="Take Photo"
             >
               {/* Inner white circle */}
               <div className="w-full h-full rounded-full bg-white group-active:bg-white/90 transition-colors"></div>
             </button>
 
-            {/* Flip Camera Button */}
-            <button
-              onClick={handleFlipCamera}
-              disabled={!!cameraError}
-              className="relative w-16 h-16 bg-black/50 backdrop-blur-sm rounded-full hover:bg-black/70 transition-colors disabled:opacity-50 flex items-center justify-center"
-              aria-label="Flip Camera"
-            >
-              <div className="absolute inset-1 rounded-full bg-white/10"></div>
-              <RotateCw size={24} className="text-accent relative z-10" />
-            </button>
+            {/* Flip Camera Button (only shown on desktop if camera works) */}
+            {!isMobile && !cameraError && (
+              <button
+                onClick={handleFlipCamera}
+                disabled={!!cameraError}
+                className="relative w-16 h-16 bg-black/50 backdrop-blur-sm rounded-full hover:bg-black/70 transition-colors disabled:opacity-50 flex items-center justify-center"
+                aria-label="Flip Camera"
+              >
+                <div className="absolute inset-1 rounded-full bg-white/10"></div>
+                <RotateCw size={24} className="text-accent relative z-10" />
+              </button>
+            )}
+
+            {/* Spacer when mobile or camera doesn't work (right side for centering) */}
+            {(isMobile || cameraError) && <div className="w-16 h-16" />}
           </div>
 
-          {/* Hidden canvas for photo capture */}
+          {/* Hidden file input with capture attribute - opens native camera picker on mobile */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            capture={facingMode === "user" ? "user" : "environment"}
+            onChange={handleFileUpload}
+            className="hidden"
+            aria-label="Take photo"
+          />
           <canvas ref={canvasRef} className="hidden" />
         </>
       ) : (

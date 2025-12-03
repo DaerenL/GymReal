@@ -1,6 +1,6 @@
 "use client"
 
-import { CheckCircle2 } from "lucide-react"
+import { Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
 interface PostConfirmationScreenProps {
@@ -10,12 +10,9 @@ interface PostConfirmationScreenProps {
 export default function PostConfirmationScreen({ onGoToFeed }: PostConfirmationScreenProps) {
   return (
     <div className="flex flex-col h-screen bg-background max-w-[390px] mx-auto items-center justify-center px-4 gap-8">
-      {/* Large Check Icon with Accent Highlight */}
-      <div className="relative">
-        <div className="absolute inset-0 bg-accent/20 rounded-full blur-2xl w-32 h-32 mx-auto" />
-        <div className="relative flex items-center justify-center">
-          <CheckCircle2 size={120} className="text-accent stroke-[1.5]" />
-        </div>
+      {/* Large Check Icon - White with no background */}
+      <div className="flex items-center justify-center">
+        <Check size={120} className="text-white stroke-[3]" />
       </div>
 
       {/* Success Message */}

@@ -1,12 +1,33 @@
 /**
  * API client for backend communication
  */
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'
+// Detect if we're on a phone/network access and use the computer's IP
+const getApiUrl = () => {
+  // If explicitly set, use that
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL
+  }
+  
+  // If running in browser, detect the hostname
+  if (typeof window !== 'undefined') {
+    const hostname = window.location.hostname
+    // If accessing via IP address (not localhost), use that IP for backend
+    if (hostname !== 'localhost' && hostname !== '127.0.0.1') {
+      return `http://${hostname}:3001`
+    }
+  }
+  
+  // Default to localhost for development
+  return 'http://localhost:3001'
+}
+
+const API_URL = getApiUrl()
 
 interface ApiResponse<T> {
   success: boolean
   data?: T
   error?: string
+  details?: string
 }
 
 class ApiClient {
@@ -28,7 +49,8 @@ class ApiClient {
       if (!response.ok) {
         return {
           success: false,
-          error: data.error || 'Request failed',
+          error: data.error || data.message || 'Request failed',
+          details: data.details || undefined,
         }
       }
 
@@ -101,6 +123,13 @@ class ApiClient {
 
   async healthCheck() {
     return this.request<{ status: string; timestamp: string }>('/health')
+  }
+
+  async getWorkoutSuggestions(userId: string, workoutData: any[], conversationHistory?: Array<{ role: 'user' | 'assistant', content: string }>, currentMessage?: string) {
+    return this.request<{ suggestions: string }>('/api/workouts/chat', {
+      method: 'POST',
+      body: JSON.stringify({ userId, workoutData, conversationHistory, currentMessage }),
+    })
   }
 }
 

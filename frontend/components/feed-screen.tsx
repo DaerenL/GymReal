@@ -29,6 +29,7 @@ interface FeedScreenProps {
   onNavigateToComments?: (post: Post) => void
   onNavigate?: (tab: string) => void
   onViewProfile?: (userId: string) => void
+  onMobileCameraCapture?: (file: File) => void
 }
 
 export default function FeedScreen({
@@ -37,6 +38,7 @@ export default function FeedScreen({
   onNavigateToComments,
   onNavigate,
   onViewProfile,
+  onMobileCameraCapture,
 }: FeedScreenProps) {
   const [posts, setPosts] = useState<Post[]>([])
   const [isRefreshing, setIsRefreshing] = useState(false)
@@ -250,7 +252,7 @@ export default function FeedScreen({
           </div>
         </main>
 
-        <BottomNav activeTab="feed" onNavigate={onNavigate} />
+        <BottomNav activeTab="feed" onNavigate={onNavigate} hasPostedToday={hasPostedToday} onMobileCameraCapture={onMobileCameraCapture} />
       </div>
     )
   }

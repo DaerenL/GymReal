@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Grid3x3, ArrowLeft, Heart, MessageCircle, UserPlus, UserMinus, Send, Loader2 } from "lucide-react"
+import { Grid3x3, ArrowLeft, Heart, MessageCircle, UserPlus, UserMinus, Send, Loader2, MapPin } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
 import { supabase } from "@/lib/supabase"
 
@@ -28,6 +28,7 @@ interface PostDetail {
   comments: number
   userLiked: boolean
   createdAt?: string
+  locationName?: string | null
 }
 
 interface Comment {
@@ -285,7 +286,7 @@ export default function UserProfileScreen({ userId, onBack, viewerHasPostedToday
           .eq('postId', post.postId),
         supabase
           .from('posts')
-          .select('createdAt')
+          .select('createdAt, locationName')
           .eq('postId', post.postId)
           .single()
       ])
@@ -313,7 +314,8 @@ export default function UserProfileScreen({ userId, onBack, viewerHasPostedToday
         likes,
         comments: commentsCount,
         userLiked,
-        createdAt: postData.data?.createdAt || undefined
+        createdAt: postData.data?.createdAt || undefined,
+        locationName: postData.data?.locationName || null
       })
     } catch (error) {
       console.error('Error fetching post details:', error)
@@ -559,9 +561,9 @@ export default function UserProfileScreen({ userId, onBack, viewerHasPostedToday
       </header>
 
       {/* Profile Content */}
-      <div className="bg-secondary border-b border-border px-6 pt-6 pb-6">
+      <div className="border-b border-border px-6 pt-6 pb-6">
         <div className="flex flex-col">
-          <div className="flex items-center gap-4 mb-4 pl-9">
+          <div className="flex items-center gap-4 mb-2 pt-4">
             <img
               src={user.avatar || "/placeholder.svg"}
               alt={user.displayName}
@@ -588,7 +590,7 @@ export default function UserProfileScreen({ userId, onBack, viewerHasPostedToday
               { label: "Followers", value: user.followers },
               { label: "Following", value: user.following },
             ].map((stat) => (
-              <div key={stat.label} className="text-center rounded-2xl border border-border/60 py-2 px-1">
+              <div key={stat.label} className="text-center rounded-2xl py-2 px-1">
                 <p className="text-lg font-bold text-foreground">{stat.value}</p>
                 <p className="text-[11px] text-muted-foreground mt-0.5">{stat.label}</p>
               </div>
@@ -690,13 +692,21 @@ export default function UserProfileScreen({ userId, onBack, viewerHasPostedToday
                   alt={user?.displayName || "User"}
                   className="w-10 h-10 rounded-full bg-secondary"
                 />
-                <div className="flex-1">
-                  <p className="text-sm font-bold text-foreground">{user?.displayName || "User"}</p>
-                  {selectedPost.createdAt && (
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {formatDistanceToNow(new Date(selectedPost.createdAt), { addSuffix: true })}
-                    </p>
-                  )}
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold text-foreground truncate">{user?.displayName || "User"}</p>
+                  <div className="flex items-center justify-between gap-2 mt-0.5">
+                    {selectedPost.createdAt && (
+                      <p className="text-xs text-muted-foreground">
+                        {formatDistanceToNow(new Date(selectedPost.createdAt), { addSuffix: true })}
+                      </p>
+                    )}
+                    {selectedPost.locationName && (
+                      <div className="flex items-center gap-1.5 flex-shrink-0 ml-auto">
+                        <MapPin size={14} className="text-muted-foreground" />
+                        <p className="text-xs text-muted-foreground truncate max-w-[120px]">{selectedPost.locationName}</p>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
               <div className="mt-3 w-full aspect-[3/4] bg-secondary overflow-hidden">
