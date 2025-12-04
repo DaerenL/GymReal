@@ -34,48 +34,22 @@ export default function LoginForm({ onLoginSuccess, onNavigateToRegister, onNavi
         return
       }
 
-      // Sign in existing user via backend API
-      const result = await api.signIn(email, password)
+      // Sign in directly with Supabase for faster performance on mobile
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({
+        email,
+        password
+      })
 
-      if (!result.success || !result.data) {
-        setError(result.error || "Invalid email or password")
+      if (signInError) {
+        setError(signInError.message || "Invalid email or password")
         setIsLoading(false)
         return
       }
 
-      // Backend returns session tokens, set them in Supabase client
-      const { session } = result.data
-      if (session) {
-        const { error: sessionError } = await supabase.auth.setSession({
-          access_token: session.access_token,
-          refresh_token: session.refresh_token
-        })
-
-        if (sessionError) {
-          // Fallback: try direct Supabase sign in
-          const { error: directSignInError } = await supabase.auth.signInWithPassword({
-            email,
-            password
-          })
-
-          if (directSignInError) {
-            setError(directSignInError.message || "Failed to sign in")
-            setIsLoading(false)
-            return
-          }
-        }
-      } else {
-        // Fallback: use Supabase directly if backend doesn't return session
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email,
-          password
-        })
-
-        if (signInError) {
-          setError(signInError.message || "Invalid email or password")
-          setIsLoading(false)
-          return
-        }
+      if (!data.session) {
+        setError("Failed to create session. Please try again.")
+        setIsLoading(false)
+        return
       }
 
       // Successfully signed in
