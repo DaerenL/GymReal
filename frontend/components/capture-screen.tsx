@@ -21,6 +21,7 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate, prelo
   const [capturedPhoto, setCapturedPhoto] = useState<string | null>(null)
   const [error, setError] = useState<string>("")
   const [cameraError, setCameraError] = useState<string>("")
+  const [cameraReady, setCameraReady] = useState(false)
   const [zoomLevel, setZoomLevel] = useState<number>(1)
   const [hasPostedToday, setHasPostedToday] = useState<boolean | null>(null)
   const [checkingPostStatus, setCheckingPostStatus] = useState(true)
@@ -94,26 +95,59 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate, prelo
     }
   }, [preloadedPhoto])
 
-  // Initialize camera on mount and when facing mode changes (only on desktop)
+  // Start camera immediately on mount - no conditions, just start it
   useEffect(() => {
-    if (hasPostedToday === false && !isMobile && !preloadedPhoto) {
-      // Only start HTML camera on desktop, and not if we have a preloaded photo
-      startCamera()
+    // Only skip if we have a preloaded photo (from mobile)
+    if (!preloadedPhoto) {
+      console.log('Starting camera automatically...')
+      // Start camera immediately - no delays, no conditions
+      startCamera().catch(err => {
+        console.error('Failed to start camera:', err)
+      })
+      
       return () => {
+        console.log('Cleaning up camera')
         stopCamera()
       }
-    } else {
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Stop camera if user already posted today
+  useEffect(() => {
+    if (!preloadedPhoto && hasPostedToday === true) {
       stopCamera()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [facingMode, hasPostedToday, isMobile, preloadedPhoto])
+  }, [hasPostedToday])
+
+  // Restart camera when facing mode changes
+  useEffect(() => {
+    if (!preloadedPhoto && hasPostedToday !== true) {
+      // Only restart if camera was already started
+      if (streamRef.current || videoRef.current?.srcObject) {
+        startCamera() // Restart with new facing mode
+        return () => {
+          stopCamera()
+        }
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [facingMode])
 
   const startCamera = async () => {
     try {
+      console.log('startCamera called, facingMode:', facingMode)
       setCameraError("")
+      setCameraReady(false)
       stopCamera() // Stop any existing stream
 
-      const constraints: MediaStreamConstraints = {
+      // Check if getUserMedia is available
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('getUserMedia is not supported in this browser')
+      }
+
+      let constraints: MediaStreamConstraints = {
         video: {
           facingMode: facingMode,
           width: { ideal: 1280 },
@@ -122,43 +156,69 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate, prelo
         audio: false
       }
 
-      const stream = await navigator.mediaDevices.getUserMedia(constraints)
+      console.log('Requesting camera access with constraints:', constraints)
+      let stream: MediaStream
+      
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(constraints)
+        console.log('Camera stream obtained:', stream)
+      } catch (err: any) {
+        // If facingMode fails, try without it (for desktop webcams)
+        if (err.name === 'OverconstrainedError' || err.name === 'ConstraintNotSatisfiedError') {
+          console.log('facingMode not supported, trying without it')
+          constraints = {
+            video: {
+              width: { ideal: 1280 },
+              height: { ideal: 720 }
+            },
+            audio: false
+          }
+          stream = await navigator.mediaDevices.getUserMedia(constraints)
+          console.log('Camera stream obtained (fallback):', stream)
+        } else {
+          throw err
+        }
+      }
       streamRef.current = stream
       
       if (videoRef.current) {
-        videoRef.current.srcObject = stream
+        const video = videoRef.current
+        video.srcObject = stream
         
-        // Wait for video to be ready before playing
-        await new Promise<void>((resolve) => {
-          if (videoRef.current) {
-            const video = videoRef.current
-            const onLoadedMetadata = () => {
-              video.removeEventListener('loadedmetadata', onLoadedMetadata)
-              resolve()
-            }
-            video.addEventListener('loadedmetadata', onLoadedMetadata)
-            
-            // If already loaded, resolve immediately
-            if (video.readyState >= 1) {
-              video.removeEventListener('loadedmetadata', onLoadedMetadata)
-              resolve()
-            }
-          } else {
-            resolve()
-          }
-        })
+        // Set up event listener for when video starts playing
+        const onPlaying = () => {
+          setCameraReady(true)
+          video.removeEventListener('playing', onPlaying)
+        }
+        video.addEventListener('playing', onPlaying)
         
-        // Play video with error handling
-        if (videoRef.current) {
+        // Also listen for loadedmetadata to try playing
+        const onLoadedMetadata = async () => {
+          video.removeEventListener('loadedmetadata', onLoadedMetadata)
           try {
-            await videoRef.current.play()
-          } catch (playError) {
-            // Ignore play errors if video is being stopped/reloaded
-            if (videoRef.current.srcObject === stream) {
-              throw playError
-            }
+            await video.play()
+          } catch (err) {
+            console.error('Play error:', err)
           }
         }
+        video.addEventListener('loadedmetadata', onLoadedMetadata)
+        
+        // If video is already ready, play it immediately
+        if (video.readyState >= 1) {
+          try {
+            await video.play()
+          } catch (err) {
+            console.error('Play error:', err)
+          }
+        }
+        
+        // Fallback: if stream is active, mark as ready after a delay
+        // This ensures we show the feed even if events don't fire
+        setTimeout(() => {
+          if (videoRef.current && videoRef.current.srcObject === stream && stream.active) {
+            setCameraReady(true)
+          }
+        }, 500)
       }
     } catch (err: any) {
       console.error('Error accessing camera:', err)
@@ -190,6 +250,7 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate, prelo
       videoRef.current.pause()
       videoRef.current.srcObject = null
     }
+    setCameraReady(false)
   }
 
   const getLocationName = async (latitude: number, longitude: number): Promise<string | null> => {
@@ -652,26 +713,22 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate, prelo
 
           {/* Camera Preview or Placeholder */}
           <div className="relative flex-1 overflow-hidden bg-black flex items-center justify-center">
-            <div className="relative w-full max-w-full aspect-[3/4] overflow-hidden">
-              {/* Video Feed (only shown on desktop when camera works) */}
-              {!isMobile && !cameraError && (
-                <video
-                  ref={videoRef}
-                  autoPlay
-                  playsInline
-                  muted
-                  className={`absolute inset-0 w-full h-full object-cover ${facingMode === "user" ? "scale-x-[-1]" : ""}`}
-                />
-              )}
+            {/* Capture Frame Box - Shows what will be captured */}
+            <div className="relative w-full max-w-sm aspect-[3/4] overflow-hidden">
+              {/* Video Feed - Always show live preview */}
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className={`absolute inset-0 w-full h-full object-cover ${facingMode === "user" ? "scale-x-[-1]" : ""}`}
+              />
 
-              {/* Placeholder on mobile or when camera doesn't work */}
-              {(isMobile || cameraError) && (
-                <div className="absolute inset-0 flex items-center justify-center bg-black">
-                  <div className="text-center">
-                    <Camera size={64} className="text-muted-foreground mx-auto mb-4 opacity-50" />
-                    <p className="text-muted-foreground text-sm">
-                      {isMobile ? "Tap below to take a photo" : "Tap below to take a photo"}
-                    </p>
+              {/* Error state - only show if there's an actual error */}
+              {cameraError && (
+                <div className="absolute inset-0 flex items-center justify-center bg-black/90 z-10">
+                  <div className="text-center px-4">
+                    <p className="text-white text-sm">{cameraError}</p>
                   </div>
                 </div>
               )}
@@ -740,10 +797,10 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate, prelo
             {/* Circular Capture Button - Always centered */}
             <button
               onClick={() => {
-                // On mobile, always use native camera picker
-                // On desktop, use live camera if available, otherwise fallback to file input
-                if (isMobile || cameraError || !navigator.mediaDevices?.getUserMedia) {
-                  fileInputRef.current?.click()
+                // On desktop, always use webcam
+                if (videoRef.current && videoRef.current.srcObject && !cameraError) {
+                  // Camera is ready, take photo
+                  handleTakePhoto()
                 } else {
                   handleTakePhoto()
                 }
@@ -777,7 +834,7 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate, prelo
             ref={fileInputRef}
             type="file"
             accept="image/*"
-            capture={facingMode === "user" ? "user" : "environment"}
+            capture={isMobile ? "environment" : undefined}
             onChange={handleFileUpload}
             className="hidden"
             aria-label="Take photo"
@@ -818,6 +875,14 @@ export default function CaptureScreen({ onPostSuccess, onBack, onNavigate, prelo
 
           {/* Caption Input */}
           <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 bg-card">
+            {/* Location Display */}
+            {location && location.locationName && (
+              <div className="flex items-center gap-2 px-3 py-2 bg-secondary/50 rounded-xl">
+                <MapPin size={16} className="text-muted-foreground flex-shrink-0" />
+                <p className="text-sm text-muted-foreground truncate">{location.locationName}</p>
+              </div>
+            )}
+            
             <div className="space-y-2">
               <label htmlFor="caption" className="text-sm font-medium text-foreground block">
                 What's on your mind?

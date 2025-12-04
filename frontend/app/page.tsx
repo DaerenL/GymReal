@@ -158,8 +158,10 @@ export default function Page() {
   }, [])
 
   const handleLoginSuccess = () => {
+    // Switch to feed immediately - data will load via auth state change handler
     setCurrentScreen("feed")
-    refreshHasPostedToday()
+    // Load data in background (non-blocking)
+    setTimeout(() => refreshHasPostedToday(), 0)
   }
 
   const handleNavigateTo = (screen: Screen, post?: Post) => {

@@ -34,19 +34,8 @@ export default function BottomNav({ activeTab = "feed", onNavigate, hasPostedTod
   )
 
   const handleCaptureClick = () => {
-    // If user already posted today, navigate to capture screen to show the message
-    if (hasPostedToday) {
-      onNavigate?.("capture")
-      return
-    }
-    
-    if (isMobile && onMobileCameraCapture) {
-      // On mobile, open native camera directly
-      fileInputRef.current?.click()
-    } else {
-      // On PC, navigate to capture screen
-      onNavigate?.("capture")
-    }
+    // Always navigate to capture screen - camera will open automatically there
+    onNavigate?.("capture")
   }
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
