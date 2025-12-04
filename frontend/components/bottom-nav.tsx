@@ -61,7 +61,7 @@ export default function BottomNav({ activeTab = "feed", onNavigate, hasPostedTod
   }
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 max-w-[390px] mx-auto bg-secondary border-t border-border">
+    <nav className="fixed bottom-0 left-0 right-0 max-w-[390px] mx-auto bg-secondary border-t border-border z-[110]">
       <div className="flex items-center justify-around h-20 px-4 pb-safe">
         {navItems.map((item) => (
           <button
