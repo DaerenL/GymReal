@@ -14,7 +14,11 @@ export async function GET(request: NextRequest) {
   console.log('Environment check:', { hasClientId, hasRedirectUri })
   
   // Get base URL for error redirects
-  const baseUrl = new URL('/', request.url).origin
+  // Fix: Replace 0.0.0.0 with localhost since browsers can't connect to 0.0.0.0
+  let baseUrl = new URL('/', request.url).origin
+  if (baseUrl.includes('0.0.0.0')) {
+    baseUrl = baseUrl.replace('0.0.0.0', 'localhost')
+  }
   
   if (!SPOTIFY_CLIENT_ID || !REDIRECT_URI) {
     console.error('Spotify configuration missing!')
@@ -76,7 +80,9 @@ export async function GET(request: NextRequest) {
       `response_type=code&` +
       `redirect_uri=${encodeURIComponent(REDIRECT_URI)}&` +
       `scope=${encodeURIComponent(scopes)}&` +
-      `state=${encodedState}`
+      `state=${encodedState}&` +
+      // Always show the Spotify consent/authorization screen so users must agree before connecting
+      `show_dialog=true`
 
     console.log('Redirecting to Spotify OAuth:', authUrl.substring(0, 100) + '...')
     

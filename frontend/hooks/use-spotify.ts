@@ -45,17 +45,37 @@ export function useSpotify() {
       checkConnection()
     })
 
-    // Also check on window focus (useful after OAuth redirect)
-    const handleFocus = () => {
-      checkConnection()
+    // Listen for messages from the Spotify callback popup
+    const handleMessage = (event: MessageEvent) => {
+      // Verify origin for security
+      if (event.origin !== window.location.origin) {
+        return
+      }
+
+      if (event.data.type === 'SPOTIFY_AUTH_SUCCESS') {
+        console.log('Spotify authentication successful')
+        checkConnection()
+        toast({
+          title: 'Connected',
+          description: 'Spotify account has been connected successfully',
+        })
+      } else if (event.data.type === 'SPOTIFY_AUTH_ERROR') {
+        console.error('Spotify authentication error:', event.data.error)
+        toast({
+          title: 'Error',
+          description: event.data.error || 'Failed to connect Spotify account',
+          variant: 'destructive',
+        })
+      }
     }
-    window.addEventListener('focus', handleFocus)
+
+    window.addEventListener('message', handleMessage)
 
     return () => {
       subscription.unsubscribe()
-      window.removeEventListener('focus', handleFocus)
+      window.removeEventListener('message', handleMessage)
     }
-  }, [])
+  }, [toast])
 
   const connect = () => {
     if (!userId) {
@@ -69,11 +89,42 @@ export function useSpotify() {
     
     console.log('Connecting to Spotify, userId:', userId)
     
-    // Use window.location.replace to prevent back button issues
-    // This fully navigates away from the React app
+    // Open popup window for Spotify authentication
+    const width = 500
+    const height = 700
+    const left = (window.screen.width - width) / 2
+    const top = (window.screen.height - height) / 2
+    
     const connectUrl = `/api/auth/spotify/connect?userId=${userId}`
-    console.log('Redirecting to:', connectUrl)
-    window.location.replace(connectUrl)
+    console.log('Opening popup for:', connectUrl)
+    
+    const popup = window.open(
+      connectUrl,
+      'Spotify Auth',
+      `width=${width},height=${height},left=${left},top=${top},toolbar=no,menubar=no,scrollbars=yes,resizable=yes`
+    )
+    
+    if (!popup) {
+      toast({
+        title: 'Error',
+        description: 'Please allow popups to connect Spotify',
+        variant: 'destructive',
+      })
+      return
+    }
+    
+    // Check if popup is closed manually (cleanup handled by interval clearing itself)
+    const checkClosed = setInterval(() => {
+      if (popup.closed) {
+        clearInterval(checkClosed)
+        // User closed the popup, no need to show error as they may have cancelled intentionally
+      }
+    }, 500)
+    
+    // Cleanup interval after 10 minutes (max reasonable time for OAuth)
+    setTimeout(() => {
+      clearInterval(checkClosed)
+    }, 10 * 60 * 1000)
   }
 
   const disconnect = async () => {

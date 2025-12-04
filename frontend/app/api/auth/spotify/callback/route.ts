@@ -26,7 +26,11 @@ export async function GET(request: NextRequest) {
   })
 
   // Get the base URL (root path)
-  const baseUrl = new URL('/', request.url).origin
+  // Fix: Replace 0.0.0.0 with localhost since browsers can't connect to 0.0.0.0
+  let baseUrl = new URL('/', request.url).origin
+  if (baseUrl.includes('0.0.0.0')) {
+    baseUrl = baseUrl.replace('0.0.0.0', 'localhost')
+  }
 
   // Decode and validate state parameter
   let userId: string | null = null
@@ -43,7 +47,7 @@ export async function GET(request: NextRequest) {
       if (stateAge > 10 * 60 * 1000) {
         console.error('State expired:', stateAge)
         return NextResponse.redirect(
-          `${baseUrl}/?spotify_error=state_expired&screen=profile`,
+          `${baseUrl}/spotify-callback?error=state_expired`,
           { status: 307 }
         )
       }
@@ -52,7 +56,7 @@ export async function GET(request: NextRequest) {
     } catch (err) {
       console.error('Failed to decode state:', err)
       return NextResponse.redirect(
-        `${baseUrl}/?spotify_error=invalid_state&screen=profile`,
+        `${baseUrl}/spotify-callback?error=invalid_state`,
         { status: 307 }
       )
     }
@@ -61,7 +65,7 @@ export async function GET(request: NextRequest) {
   if (!userId || !decodedState) {
     console.error('State validation failed!', { hasUserId: !!userId, hasState: !!decodedState })
     return NextResponse.redirect(
-      `${baseUrl}/?spotify_error=invalid_state&screen=profile`,
+      `${baseUrl}/spotify-callback?error=invalid_state`,
       { status: 307 }
     )
   }
@@ -69,7 +73,7 @@ export async function GET(request: NextRequest) {
   if (error) {
     console.error('Spotify returned error:', error)
     return NextResponse.redirect(
-      `${baseUrl}/?spotify_error=${encodeURIComponent(error)}&screen=profile`,
+      `${baseUrl}/spotify-callback?error=${encodeURIComponent(error)}`,
       { status: 307 }
     )
   }
@@ -77,7 +81,7 @@ export async function GET(request: NextRequest) {
   if (!code) {
     console.error('No authorization code received')
     return NextResponse.redirect(
-      `${baseUrl}/?spotify_error=no_code&screen=profile`,
+      `${baseUrl}/spotify-callback?error=no_code`,
       { status: 307 }
     )
   }
@@ -85,7 +89,7 @@ export async function GET(request: NextRequest) {
   if (!SPOTIFY_CLIENT_ID || !SPOTIFY_CLIENT_SECRET || !REDIRECT_URI) {
     console.error('Spotify configuration missing')
     return NextResponse.redirect(
-      `${baseUrl}/?spotify_error=config_missing&screen=profile`,
+      `${baseUrl}/spotify-callback?error=config_missing`,
       { status: 307 }
     )
   }
@@ -93,7 +97,7 @@ export async function GET(request: NextRequest) {
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
     console.error('Supabase configuration missing')
     return NextResponse.redirect(
-      `${baseUrl}/?spotify_error=supabase_config_missing&screen=profile`,
+      `${baseUrl}/spotify-callback?error=supabase_config_missing`,
       { status: 307 }
     )
   }
@@ -120,7 +124,7 @@ export async function GET(request: NextRequest) {
     if (!tokenResponse.ok) {
       console.error('Spotify token exchange error:', tokens)
       return NextResponse.redirect(
-        `${baseUrl}/?spotify_error=${encodeURIComponent(tokens.error || 'token_exchange_failed')}&screen=profile`,
+        `${baseUrl}/spotify-callback?error=${encodeURIComponent(tokens.error || 'token_exchange_failed')}`,
         { status: 307 }
       )
     }
@@ -137,7 +141,7 @@ export async function GET(request: NextRequest) {
       console.error('Failed to fetch Spotify user info:', userResponse.status, userResponse.statusText)
       console.error('Spotify user info response body:', errorText)
       return NextResponse.redirect(
-        `${baseUrl}/?spotify_error=user_fetch_failed&screen=profile`,
+        `${baseUrl}/spotify-callback?error=user_fetch_failed`,
         { status: 307 }
       )
     }
@@ -189,7 +193,7 @@ export async function GET(request: NextRequest) {
       console.error('Database error message:', dbError.message)
       console.error('Database error details:', JSON.stringify(dbError, null, 2))
       return NextResponse.redirect(
-        `${baseUrl}/?spotify_error=db_error&screen=profile`,
+        `${baseUrl}/spotify-callback?error=db_error`,
         { status: 307 }
       )
     }
@@ -210,15 +214,15 @@ export async function GET(request: NextRequest) {
     }
 
     console.log('Spotify connection successful!')
-    console.log('Redirecting to:', `${baseUrl}/?spotify_connected=true&screen=profile`)
+    console.log('Redirecting to:', `${baseUrl}/spotify-callback?success=true`)
     return NextResponse.redirect(
-      `${baseUrl}/?spotify_connected=true&screen=profile`,
+      `${baseUrl}/spotify-callback?success=true`,
       { status: 307 }
     )
   } catch (err) {
     console.error('Spotify callback error:', err)
     return NextResponse.redirect(
-      `${baseUrl}/?spotify_error=unknown&screen=profile`,
+      `${baseUrl}/spotify-callback?error=unknown`,
       { status: 307 }
     )
   }
