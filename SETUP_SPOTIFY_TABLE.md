@@ -145,3 +145,4 @@ If you get errors when running the SQL:
 
 The RLS policies allow users to manage their own connections, but the callback route uses the **service role key** which bypasses RLS. This is intentional and correct - the service role key is needed for server-side operations.
 
+

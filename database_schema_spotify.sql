@@ -96,3 +96,4 @@ CREATE POLICY "Users can delete own playlists"
   FOR DELETE
   USING (auth.uid() = "userId");
 
+

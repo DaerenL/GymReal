@@ -95,6 +95,7 @@ export default function FeedScreen({
           comments(count)
         `)
         .in('userId', followingIds)
+        .order('postDate', { ascending: false })
         .order('createdAt', { ascending: false })
         .limit(50)
 
@@ -125,7 +126,11 @@ export default function FeedScreen({
           const avatarUrl = post.profiles?.avatarUrl || "/placeholder.svg"
           const username = post.profiles?.username || "user"
           const imageUrl = post.post_media?.[0]?.publicUrl || "/placeholder.svg"
+          
+          // Calculate time based on createdAt - current time
+          // formatDistanceToNow automatically calculates: currentTime - createdAt
           const createdAt = post.createdAt ? new Date(post.createdAt) : new Date()
+          const timeAgo = formatDistanceToNow(createdAt, { addSuffix: true })
 
           const likesCount = Array.isArray(post.likes) && post.likes.length > 0 ? post.likes[0]?.count ?? 0 : 0
           const commentsCount =
@@ -139,7 +144,7 @@ export default function FeedScreen({
             userId: post.userId,
             avatar: avatarUrl,
             username,
-            time: formatDistanceToNow(createdAt, { addSuffix: true }),
+            time: timeAgo,
             image: imageUrl,
             caption: post.caption || "",
             reactions: likesCount,

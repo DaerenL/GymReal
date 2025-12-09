@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
-import { ArrowLeft, Camera, Loader2, RotateCw, Send, AlertCircle, Zap } from "lucide-react"
+import { ArrowLeft, Camera, Loader2, RotateCw, Send, AlertCircle, Zap, MapPin } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { supabase } from "@/lib/supabase"
